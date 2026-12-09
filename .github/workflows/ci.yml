@@ -1,0 +1,167 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend Build, Test & SCA (.NET 10)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: "${{ runner.os }}-nuget-${{ hashFiles('backend/Directory.Build.props', 'backend/**/*.csproj') }}"
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Restore dependencies
+        run: dotnet restore backend/Qhatu.sln
+
+      - name: Build solution
+        run: dotnet build backend/Qhatu.sln --no-restore -c Release
+
+      - name: Run unit & integration tests (Testcontainers)
+        run: >
+          dotnet test backend/Qhatu.sln --no-build -c Release
+          --logger "trx;LogFileName=test-results.trx"
+          --results-directory TestResults
+
+      - name: Publish test summary
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, os, xml.etree.ElementTree as ET
+          files = glob.glob("TestResults/**/*.trx", recursive=True)
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if not files or not summary_path:
+              raise SystemExit(0)
+          ns = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
+          root = ET.parse(files[0]).getroot()
+          counters = root.find(".//t:Counters", ns)
+          if counters is None:
+              raise SystemExit(0)
+          a = counters.attrib
+          with open(summary_path, "a", encoding="utf-8") as f:
+              f.write("## .NET 10 Test Results\n\n")
+              f.write(f"| Total | Passed | Failed | Skipped |\n")
+              f.write(f"| :---: | :---: | :---: | :---: |\n")
+              f.write(f"| {a.get('total', 0)} | {a.get('passed', 0)} | {a.get('failed', 0)} | {a.get('notExecuted', 0)} |\n")
+          PY
+
+      - name: Upload TRX test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-trx
+          path: TestResults/**/*.trx
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: SCA vulnerability audit
+        run: |
+          for proj in backend/Qhatu.Api/Qhatu.Api.csproj backend/Qhatu.Tests/Qhatu.Tests.csproj; do
+            echo "::group::SCA $proj"
+            output=$(dotnet list "$proj" package --vulnerable --include-transitive)
+            echo "$output"
+            if echo "$output" | grep -q "has the following vulnerable packages"; then
+              echo "::error::Vulnerable packages detected in $proj"
+              exit 1
+            fi
+            echo "::endgroup::"
+          done
+
+  docker:
+    name: Docker & Compose Validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate compose.yaml
+        run: docker compose -f compose.yaml config --quiet
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Qhatu.Api Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/Qhatu.Api/Dockerfile
+          load: true
+          push: false
+          tags: qhatu-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test container (/healthz)
+        run: |
+          docker run -d --name qhatu-api-smoke -p 8080:8080 \
+            -e "ConnectionStrings__DefaultConnection=Host=localhost;Port=5432;Database=qhatu_db;Username=qhatu_app;Password=ci_smoke_password;Maximum Pool Size=15;" \
+            -e "Redis__ConnectionString=localhost:6379" \
+            -e "Jwt__Issuer=https://ci.qhatu.local" \
+            -e "Jwt__Audience=qhatu-web" \
+            -e "Jwt__SigningKeys__0__KeyId=ci-k1" \
+            -e "Jwt__SigningKeys__0__Secret=ci-only-signing-key-qhatu-2026-minimum-32-bytes!" \
+            -e "Jwt__SigningKeys__0__IsCurrent=true" \
+            -e "Crypto__RefreshTokenPepper=ci-only-refresh-pepper-qhatu-2026-min-32-bytes!" \
+            -e "Crypto__OtpPepper=ci-only-otp-pepper-qhatu-2026-minimum-32-bytes!" \
+            -e "Crypto__CurrentAesKey=ZGV2LW9ubHktYWVzLTI1Ni1rZXktcWhhdHUtMjAyNiE=" \
+            -e "Crypto__AuditIpPepper=ci-only-audit-ip-pepper-qhatu-2026-32-bytes!" \
+            -e "R2__AccountId=ci-account" \
+            -e "R2__AccessKeyId=ci-access" \
+            -e "R2__SecretAccessKey=ci-secret" \
+            -e "R2__BucketName=qhatu-ci" \
+            -e "R2__PublicBaseUrl=https://media.qhatu.local" \
+            -e "Email__Provider=Console" \
+            -e "Email__FromEmail=no-reply@qhatu.local" \
+            -e "Email__FromName=Qhatu CI" \
+            qhatu-api:ci
+
+          for i in $(seq 1 15); do
+            if curl -fsS http://localhost:8080/healthz; then
+              echo ""
+              echo "Smoke check /healthz OK"
+              exit 0
+            fi
+            sleep 1
+          done
+
+          echo "::error::Container failed /healthz smoke check"
+          docker logs qhatu-api-smoke
+          exit 1
+
+      - name: Cleanup smoke container
+        if: always()
+        run: docker rm -f qhatu-api-smoke >/dev/null 2>&1 || true

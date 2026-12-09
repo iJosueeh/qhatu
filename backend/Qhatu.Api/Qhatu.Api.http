@@ -1,0 +1,10 @@
+@baseUrl = http://localhost:5000
+
+### Liveness check (sin I/O externo)
+GET {{baseUrl}}/healthz
+
+### Readiness check (PostgreSQL + Redis)
+GET {{baseUrl}}/readyz
+
+### Especificación OpenAPI v3.1 (Development / Staging)
+GET {{baseUrl}}/openapi/v1.json
