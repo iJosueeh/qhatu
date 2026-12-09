@@ -1,0 +1,16 @@
+.git
+.github
+.vscode
+.idea
+**/bin
+**/obj
+**/TestResults
+**/node_modules
+**/.next
+docs
+*.md
+compose.yaml
+.gitignore
+.env
+.env.*
+backend/Qhatu.Tests

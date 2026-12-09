@@ -1,0 +1,92 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: qhatu-pg17
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-qhatu_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - qhatu_pgdata:/var/lib/postgresql/data
+      - ./docs/sql/001_schema_qhatu.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./docs/sql/002_seed_utp.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d qhatu_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  redis:
+    image: redis:7-alpine
+    container_name: qhatu-redis7
+    restart: unless-stopped
+    mem_limit: 64m
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "48mb", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 3s
+
+  mailpit:
+    image: axllent/mailpit:v1.22
+    container_name: qhatu-mailpit
+    restart: unless-stopped
+    mem_limit: 64m
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  qhatu-api:
+    profiles: ["api"]
+    build:
+      context: .
+      dockerfile: backend/Qhatu.Api/Dockerfile
+    container_name: qhatu-api
+    restart: unless-stopped
+    mem_limit: 160m
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ConnectionStrings__DefaultConnection: ${QHATU_DB_CONN:-Host=postgres;Port=5432;Database=qhatu_db;Username=qhatu_app;Password=qhatu_dev_pass;Maximum Pool Size=15;Max Auto Prepare=0;}
+      Redis__ConnectionString: ${QHATU_REDIS_CONN:-redis:6379}
+      Jwt__Issuer: ${JWT_ISSUER:-https://qhatu.local}
+      Jwt__Audience: ${JWT_AUDIENCE:-qhatu-web}
+      Jwt__SigningKeys__0__KeyId: ${JWT_KEY_ID:-dev-k1}
+      Jwt__SigningKeys__0__Secret: ${JWT_SIGNING_SECRET:-dev-only-signing-key-qhatu-2026-minimum-32-bytes!}
+      Jwt__SigningKeys__0__IsCurrent: "true"
+      Crypto__RefreshTokenPepper: ${CRYPTO_REFRESH_PEPPER:-dev-only-refresh-pepper-qhatu-2026-min-32-bytes!}
+      Crypto__OtpPepper: ${CRYPTO_OTP_PEPPER:-dev-only-otp-pepper-qhatu-2026-minimum-32-bytes!}
+      Crypto__CurrentAesKey: ${CRYPTO_AES_KEY:-ZGV2LW9ubHktYWVzLTI1Ni1rZXktcWhhdHUtMjAyNiE=}
+      Crypto__AuditIpPepper: ${CRYPTO_AUDIT_IP_PEPPER:-dev-only-audit-ip-pepper-qhatu-2026-32-bytes!}
+      R2__AccountId: ${R2_ACCOUNT_ID:-dev-account-id}
+      R2__AccessKeyId: ${R2_ACCESS_KEY_ID:-dev-access-key}
+      R2__SecretAccessKey: ${R2_SECRET_ACCESS_KEY:-dev-secret-key}
+      R2__BucketName: ${R2_BUCKET_NAME:-qhatu-dev-media}
+      R2__PublicBaseUrl: ${R2_PUBLIC_BASE_URL:-https://media.qhatu.local}
+      Email__Provider: ${EMAIL_PROVIDER:-Mailpit}
+      Email__FromEmail: ${EMAIL_FROM_EMAIL:-no-reply@qhatu.local}
+      Email__FromName: ${EMAIL_FROM_NAME:-Qhatu Local}
+
+volumes:
+  qhatu_pgdata:

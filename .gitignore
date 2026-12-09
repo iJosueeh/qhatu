@@ -1,0 +1,27 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+*.cache
+TestResults/
+coverage*.xml
+appsettings.*.local.json
+
+# Next.js / Node
+node_modules/
+.next/
+out/
+dist/
+.env
+.env.local
+.env.*.local
+playwright-report/
+test-results/
+
+# IDE / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
