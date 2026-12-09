@@ -28,6 +28,10 @@ public static class InfrastructureExtensions
                 client.Timeout = TimeSpan.FromSeconds(5);
             });
         }
+        else if (string.Equals(emailProvider, "Mailpit", StringComparison.OrdinalIgnoreCase))
+        {
+            services.AddSingleton<IEmailSender, MailpitEmailSender>();
+        }
         else
         {
             services.AddSingleton<IEmailSender, ConsoleEmailSender>();

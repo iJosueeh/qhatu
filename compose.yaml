@@ -85,6 +85,8 @@ services:
       R2__BucketName: ${R2_BUCKET_NAME:-qhatu-dev-media}
       R2__PublicBaseUrl: ${R2_PUBLIC_BASE_URL:-https://media.qhatu.local}
       Email__Provider: ${EMAIL_PROVIDER:-Mailpit}
+      Email__SmtpHost: ${EMAIL_SMTP_HOST:-mailpit}
+      Email__SmtpPort: "${EMAIL_SMTP_PORT:-1025}"
       Email__FromEmail: ${EMAIL_FROM_EMAIL:-no-reply@qhatu.local}
       Email__FromName: ${EMAIL_FROM_NAME:-Qhatu Local}
 

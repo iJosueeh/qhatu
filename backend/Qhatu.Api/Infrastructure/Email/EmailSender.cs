@@ -1,5 +1,5 @@
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
+using System.Net.Mail;
 using Microsoft.Extensions.Options;
 using Qhatu.Api.Domain.Exceptions;
 using Qhatu.Api.Options;
@@ -81,5 +81,48 @@ public sealed class ResendEmailSender(
         {
             throw new ExternalServiceException("EMAIL_DELIVERY_FAILED", "No se pudo enviar el correo transaccional.");
         }
+    }
+}
+
+/// <summary>Adaptador SMTP plano para pruebas locales con Mailpit.</summary>
+public sealed class MailpitEmailSender(IOptions<EmailOptions> options) : IEmailSender
+{
+    private readonly EmailOptions _options = options.Value;
+
+    /// <inheritdoc />
+    public Task SendEmailVerificationAsync(string toEmail, string verificationToken, CancellationToken ct) =>
+        SendAsync(
+            toEmail,
+            "Verifica tu cuenta institucional en Qhatu",
+            $"<p>Tu código de verificación institucional es: <strong>{verificationToken}</strong></p>",
+            ct);
+
+    /// <inheritdoc />
+    public Task SendPasswordResetAsync(string toEmail, string resetToken, CancellationToken ct) =>
+        SendAsync(
+            toEmail,
+            "Restablece tu contraseña en Qhatu",
+            $"<p>Usa este código para restablecer tu contraseña: <strong>{resetToken}</strong></p>",
+            ct);
+
+    private async Task SendAsync(string toEmail, string subject, string html, CancellationToken ct)
+    {
+        using var client = new SmtpClient(_options.SmtpHost, _options.SmtpPort)
+        {
+            EnableSsl = false,
+            UseDefaultCredentials = false,
+            DeliveryMethod = SmtpDeliveryMethod.Network
+        };
+
+        using var message = new MailMessage
+        {
+            From = new MailAddress(_options.FromEmail, _options.FromName),
+            Subject = subject,
+            Body = html,
+            IsBodyHtml = true
+        };
+        message.To.Add(toEmail);
+
+        await client.SendMailAsync(message, ct);
     }
 }
