@@ -12,7 +12,7 @@ RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages \
 COPY backend/Qhatu.Api/ backend/Qhatu.Api/
 WORKDIR /src/backend/Qhatu.Api
 RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages \
-    dotnet publish "Qhatu.Api.csproj" -c Release -o /app/publish --no-restore \
+    dotnet publish "Qhatu.Api.csproj" -c Release -o /app/publish \
       /p:UseAppHost=false \
       /p:DebugType=None \
       /p:DebugSymbols=false \
