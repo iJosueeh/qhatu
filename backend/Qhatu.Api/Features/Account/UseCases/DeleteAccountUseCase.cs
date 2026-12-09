@@ -33,10 +33,10 @@ public sealed class DeleteAccountUseCase(
     {
         var deleted = await txRunner.ExecuteInCurrentTenantAsync(async innerCt =>
         {
-            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId && u.IsActive, innerCt);
-            var profile = user is null
-                ? null
-                : await db.StudentProfiles.FirstOrDefaultAsync(sp => sp.UserId == user.Id, innerCt);
+            var user = await db.Users
+                .Include(u => u.StudentProfile)
+                .FirstOrDefaultAsync(u => u.Id == userId && u.IsActive, innerCt);
+            var profile = user?.StudentProfile;
 
             if (user is null || profile is null)
             {
@@ -67,7 +67,7 @@ public sealed class DeleteAccountUseCase(
             user.EmailVerified = false;
             user.AnonymizedAt = DateTimeOffset.UtcNow;
 
-            profile.StudentCode = new StudentCode($"DEL-{user.Id.ToString("N")[..8]}");
+            profile.StudentCode = new StudentCode($"DEL-{user.Id.ToString("N")[^8..]}");
             profile.FullName = "Usuario Eliminado";
             profile.Career = "N/A";
 

@@ -7,13 +7,18 @@ using System.Text.Json;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Qhatu.Api.Domain.Enums;
 using Qhatu.Api.Domain.Exceptions;
 using Qhatu.Api.Features.Appointments.Contracts;
+using Qhatu.Api.Features.Auth.Contracts;
+using Qhatu.Api.Features.Auth.UseCases;
 using Qhatu.Api.Features.Orders.Contracts;
 using Qhatu.Api.Features.Products.Contracts;
 using Qhatu.Api.Infrastructure.Data;
@@ -27,6 +32,63 @@ namespace Qhatu.Tests.Integration;
 public sealed class SecurityTests(QhatuTestFixture fixture)
 {
     private static readonly Guid LimaCentroMeetingPointId = Guid.Parse("01930000-0000-7000-8200-000000000001");
+
+    [Fact]
+    public async Task ST01_IdorAttempts_ShouldReturn403AndWriteDeniedAuditLogs()
+    {
+        var (sellerClient, buyerClient, product, order) = await CreatePendingOrderAsync(fixture.Factory, "ST01 IDOR");
+        using var _1 = sellerClient;
+        using var _2 = buyerClient;
+
+        var (attackerClient, attackerSession) = await CreateVerifiedStudentClientAsync(fixture.Factory, "Attacker ST01");
+        using var _3 = attackerClient;
+
+        var orderResp = await attackerClient.GetAsync($"/api/orders/{order.Id}");
+        orderResp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var orderProblem = await orderResp.Content.ReadFromJsonAsync<ProblemDetails>();
+        ((JsonElement)orderProblem!.Extensions["errorCode"]!).GetString().Should().Be("ACCESS_DENIED");
+
+        var productResp = await attackerClient.PutAsJsonAsync($"/api/products/{product.Id}", new
+        {
+            title = "Producto secuestrado",
+            description = "Intento de modificación IDOR por usuario externo.",
+            price = 99.00m,
+            stock = 1,
+            categoryId = TestAuthHelper.ElectronicsCategoryId,
+            campusId = TestAuthHelper.LimaCentroCampusId,
+            status = ProductStatus.Active,
+            version = product.Version
+        });
+        productResp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var productProblem = await productResp.Content.ReadFromJsonAsync<ProblemDetails>();
+        ((JsonElement)productProblem!.Extensions["errorCode"]!).GetString().Should().Be("ACCESS_DENIED");
+
+        var apptId = order.Appointment!.AppointmentId;
+        var apptResp = await attackerClient.PostAsJsonAsync($"/api/appointments/{apptId}/confirm", new
+        {
+            version = order.Appointment.Version
+        });
+        apptResp.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var apptProblem = await apptResp.Content.ReadFromJsonAsync<ProblemDetails>();
+        ((JsonElement)apptProblem!.Extensions["errorCode"]!).GetString().Should().Be("ACCESS_DENIED");
+
+        using var scope = fixture.Factory.Services.CreateScope();
+        var txRunner = scope.ServiceProvider.GetRequiredService<ITenantTransactionRunner>();
+        var db = scope.ServiceProvider.GetRequiredService<QhatuDbContext>();
+        var deniedLogs = await txRunner.ExecuteAsync(QhatuTestFixture.UtpUniversityId, async ct =>
+            await db.SecurityAuditLogs.AsNoTracking()
+                .Where(l => l.UserId == attackerSession.User.UserId
+                    && l.EventType == "AccessDeniedIdor"
+                    && l.Outcome == SecurityAuditOutcome.Denied)
+                .Select(l => new { l.ResourceType, l.ResourceId })
+                .ToListAsync(ct),
+            CancellationToken.None);
+
+        deniedLogs.Should().HaveCount(3);
+        deniedLogs.Should().Contain(l => l.ResourceType == "Order" && l.ResourceId == order.Id);
+        deniedLogs.Should().Contain(l => l.ResourceType == "Product" && l.ResourceId == product.Id);
+        deniedLogs.Should().Contain(l => l.ResourceType == "Appointment" && l.ResourceId == apptId);
+    }
 
     [Fact]
     public async Task ST03_AlgNoneJwt_ShouldReturn401()
@@ -262,12 +324,173 @@ public sealed class SecurityTests(QhatuTestFixture fixture)
         storage.Contains(key).Should().BeFalse("el objeto inválido debe eliminarse de R2");
     }
 
-    private async Task<(HttpClient SellerClient, Guid OrderId, AppointmentResponse Appointment)> CreateConfirmedAppointmentAsync(
-        Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> factory,
-        string label)
+    [Fact]
+    public async Task ST08_DeleteAccountWithHistoricalOrder_ShouldAnonymizePiiRevokeRedisAndKeepOrders()
+    {
+        var (sellerClient, buyerClient, _, order) = await CreatePendingOrderAsync(
+            fixture.Factory,
+            "ST08 ARCO",
+            handleBuyerCookies: true);
+        using var _1 = sellerClient;
+        using var _2 = buyerClient;
+
+        var confirmResp = await sellerClient.PostAsJsonAsync($"/api/appointments/{order.Appointment!.AppointmentId}/confirm", new
+        {
+            version = order.Appointment.Version
+        });
+        confirmResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var confirmed = (await confirmResp.Content.ReadFromJsonAsync<AppointmentResponse>(TestAuthHelper.JsonOptions))!;
+
+        var buyerOrder = (await buyerClient.GetFromJsonAsync<OrderDetailResponse>(
+            $"/api/orders/{order.Id}",
+            TestAuthHelper.JsonOptions))!;
+        buyerOrder.Appointment.OtpCode.Should().NotBeNullOrWhiteSpace();
+
+        var completeResp = await sellerClient.PostAsJsonAsync($"/api/appointments/{confirmed.Id}/complete", new
+        {
+            otpQrCode = buyerOrder.Appointment.OtpCode,
+            version = confirmed.Version
+        });
+        completeResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var buyerId = buyerOrder.BuyerId;
+        var deleteReq = new HttpRequestMessage(HttpMethod.Delete, "/api/account")
+        {
+            Content = JsonContent.Create(new { confirmPassword = "QhatuPassword2026!" })
+        };
+        var deleteResp = await buyerClient.SendAsync(deleteReq);
+        deleteResp.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        var refreshResp = await buyerClient.PostAsync("/api/auth/refresh", null);
+        refreshResp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        using var scope = fixture.Factory.Services.CreateScope();
+        var txRunner = scope.ServiceProvider.GetRequiredService<ITenantTransactionRunner>();
+        var db = scope.ServiceProvider.GetRequiredService<QhatuDbContext>();
+        var snapshot = await txRunner.ExecuteAsync(QhatuTestFixture.UtpUniversityId, async ct =>
+        {
+            var user = await db.Users.AsNoTracking().SingleAsync(u => u.Id == buyerId, ct);
+            var profile = await db.StudentProfiles.AsNoTracking().SingleAsync(sp => sp.UserId == buyerId, ct);
+            var historicalOrder = await db.Orders.AsNoTracking()
+                .Include(o => o.Items)
+                .Include(o => o.Appointment)
+                .SingleAsync(o => o.Id == order.Id, ct);
+            var hasAuditLog = await db.SecurityAuditLogs.AsNoTracking()
+                .AnyAsync(l => l.UserId == buyerId
+                    && l.EventType == "AccountAnonymized"
+                    && l.Outcome == SecurityAuditOutcome.Success, ct);
+
+            return new { user, profile, historicalOrder, hasAuditLog };
+        }, CancellationToken.None);
+
+        snapshot.user.InstitutionalEmail.Value.Should().Be($"deleted_{buyerId}@anonymized.qhatu.local");
+        snapshot.user.PasswordHash.Should().Be("ANONYMIZED");
+        snapshot.user.IsActive.Should().BeFalse();
+        snapshot.user.EmailVerified.Should().BeFalse();
+        snapshot.user.AnonymizedAt.Should().NotBeNull();
+
+        snapshot.profile.StudentCode.Value.Should().Be($"DEL-{buyerId.ToString("N")[^8..].ToUpperInvariant()}");
+        snapshot.profile.FullName.Should().Be("Usuario Eliminado");
+        snapshot.profile.Career.Should().Be("N/A");
+
+        snapshot.historicalOrder.Status.Should().Be(OrderStatus.Delivered);
+        snapshot.historicalOrder.Items.Should().HaveCount(1);
+        snapshot.historicalOrder.Appointment.Should().NotBeNull();
+        snapshot.historicalOrder.Appointment!.Status.Should().Be(AppointmentStatus.Completed);
+        snapshot.hasAuditLog.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ST09_ProductionAuthFailureAndUnhandledException_ShouldRedactPiiAndStackTraces()
+    {
+        const string secretPassword = "SuperSecretPasswordST09!";
+        const string secretEmail = "fail@utp.edu.pe";
+        const string crashEmail = "crash@utp.edu.pe";
+
+        var logWriter = new StringWriter();
+        var originalOut = Console.Out;
+        Console.SetOut(logWriter);
+
+        try
+        {
+            using var prodFactory = fixture.Factory.WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment(Environments.Production);
+                builder.UseSetting("Jwt:Issuer", "https://qhatu.local");
+                builder.UseSetting("Jwt:Audience", "qhatu-web");
+                builder.UseSetting("Jwt:SigningKeys:0:KeyId", "prod-test-k1");
+                builder.UseSetting("Jwt:SigningKeys:0:Secret", "prod-test-signing-key-qhatu-2026-min-32-bytes!");
+                builder.UseSetting("Jwt:SigningKeys:0:IsCurrent", "true");
+                builder.ConfigureAppConfiguration((_, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["ConnectionStrings:DefaultConnection"] = fixture.AppConnectionString,
+                        ["Redis:ConnectionString"] = fixture.RedisConnectionString,
+                        ["RateLimiting:PermitMultiplier"] = "100",
+                        ["Crypto:RefreshTokenPepper"] = "prod-test-refresh-pepper-qhatu-2026-min-32-bytes!",
+                        ["Crypto:OtpPepper"] = "prod-test-otp-pepper-qhatu-2026-minimum-32-bytes!",
+                        ["Crypto:CurrentAesKey"] = "ZGV2LW9ubHktYWVzLTI1Ni1rZXktcWhhdHUtMjAyNiE=",
+                        ["Crypto:AuditIpPepper"] = "prod-test-audit-ip-pepper-qhatu-2026-32-bytes!",
+                        ["R2:AccountId"] = "test-account",
+                        ["R2:AccessKeyId"] = "test-key",
+                        ["R2:SecretAccessKey"] = "test-secret",
+                        ["R2:BucketName"] = "qhatu-test-media",
+                        ["R2:PublicBaseUrl"] = "https://media.qhatu.pe"
+                    });
+                });
+                builder.ConfigureServices(services =>
+                {
+                    services.RemoveAll<ILoginUseCase>();
+                    services.AddScoped<ILoginUseCase, RedactionProbeLoginUseCase>();
+                });
+            });
+
+            using var client = prodFactory.CreateClient();
+
+            var authFailResp = await client.PostAsJsonAsync("/api/auth/login", new
+            {
+                institutionalEmail = secretEmail,
+                password = secretPassword
+            });
+            authFailResp.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+            var crashResp = await client.PostAsJsonAsync("/api/auth/login", new
+            {
+                institutionalEmail = crashEmail,
+                password = secretPassword
+            });
+            crashResp.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
+
+            var problem = await crashResp.Content.ReadFromJsonAsync<ProblemDetails>();
+            problem.Should().NotBeNull();
+            problem!.Status.Should().Be(500);
+            problem.Extensions["errorCode"]!.ToString().Should().Be("INTERNAL_SERVER_ERROR");
+            problem.Detail.Should().NotContain(secretPassword);
+            problem.Detail.Should().NotContain(crashEmail);
+            problem.Detail.Should().NotContain("SensitiveInternalDatabaseSecret");
+            problem.Detail.Should().NotContain("InvalidOperationException");
+            problem.Detail.Should().NotContain("at Qhatu.");
+        }
+        finally
+        {
+            Console.SetOut(originalOut);
+        }
+
+        var stdout = logWriter.ToString();
+        stdout.Should().Contain("[REDACTED]");
+        stdout.Should().NotContain(secretPassword);
+        stdout.Should().NotContain("secret-token-st09");
+        stdout.Should().NotContain(secretEmail);
+    }
+
+    private async Task<(HttpClient SellerClient, HttpClient BuyerClient, ProductDetailResponse Product, OrderDetailResponse Order)> CreatePendingOrderAsync(
+        WebApplicationFactory<Program> factory,
+        string label,
+        bool handleBuyerCookies = false)
     {
         var (sellerClient, _) = await CreateVerifiedStudentClientAsync(factory, $"Seller {label}");
-        var (buyerClient, _) = await CreateVerifiedStudentClientAsync(factory, $"Buyer {label}");
+        var (buyerClient, _) = await CreateVerifiedStudentClientAsync(factory, $"Buyer {label}", handleBuyerCookies);
 
         (await sellerClient.PutAsJsonAsync("/api/seller-availabilities", new
         {
@@ -296,6 +519,16 @@ public sealed class SecurityTests(QhatuTestFixture fixture)
         orderResp.StatusCode.Should().Be(HttpStatusCode.Created);
         var order = (await orderResp.Content.ReadFromJsonAsync<OrderDetailResponse>(TestAuthHelper.JsonOptions))!;
 
+        return (sellerClient, buyerClient, product, order);
+    }
+
+    private async Task<(HttpClient SellerClient, Guid OrderId, AppointmentResponse Appointment)> CreateConfirmedAppointmentAsync(
+        WebApplicationFactory<Program> factory,
+        string label)
+    {
+        var (sellerClient, buyerClient, _, order) = await CreatePendingOrderAsync(factory, label);
+        buyerClient.Dispose();
+
         var confirmResp = await sellerClient.PostAsJsonAsync($"/api/appointments/{order.Appointment!.AppointmentId}/confirm", new
         {
             version = order.Appointment.Version
@@ -303,15 +536,18 @@ public sealed class SecurityTests(QhatuTestFixture fixture)
         confirmResp.StatusCode.Should().Be(HttpStatusCode.OK);
         var confirmed = (await confirmResp.Content.ReadFromJsonAsync<AppointmentResponse>(TestAuthHelper.JsonOptions))!;
 
-        buyerClient.Dispose();
         return (sellerClient, order.Id, confirmed);
     }
 
-    private async Task<(HttpClient Client, Qhatu.Api.Features.Auth.Contracts.AuthSessionResponse Session)> CreateVerifiedStudentClientAsync(
-        Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> factory,
-        string fullName)
+    private async Task<(HttpClient Client, AuthSessionResponse Session)> CreateVerifiedStudentClientAsync(
+        WebApplicationFactory<Program> factory,
+        string fullName,
+        bool handleCookies = false)
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            HandleCookies = handleCookies
+        });
         var unique = Guid.NewGuid().ToString("N")[..8];
         var email = $"u{unique}@utp.edu.pe";
         const string password = "QhatuPassword2026!";
@@ -423,6 +659,28 @@ public sealed class SecurityTests(QhatuTestFixture fixture)
         {
             _objects.TryRemove(objectKey, out _);
             return Task.CompletedTask;
+        }
+    }
+
+    private sealed class RedactionProbeLoginUseCase(ILogger<RedactionProbeLoginUseCase> logger) : ILoginUseCase
+    {
+        public Task<AuthSessionOutcome> ExecuteAsync(LoginRequest request, string? clientIp, CancellationToken ct)
+        {
+            if (string.Equals(request.InstitutionalEmail, "crash@utp.edu.pe", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("SensitiveInternalDatabaseSecret");
+            }
+
+            logger.LogWarning(
+                "Auth failure probe {@AuthProbe}",
+                new
+                {
+                    request.InstitutionalEmail,
+                    request.Password,
+                    Token = "secret-token-st09"
+                });
+
+            return Task.FromResult(new AuthSessionOutcome(false, false, null, null));
         }
     }
 }

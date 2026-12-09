@@ -50,39 +50,36 @@ public sealed class ConfirmProductImageUseCase(
         // Validación HeadObject + magic bytes en R2 fuera de la transacción SQL
         await objectStorage.ValidateUploadedImageAsync(r2Key.Value, ct);
 
-        var (image, campusId, categoryId) = await txRunner.ExecuteAsync(universityId, async innerCt =>
+        var (image, campusId, categoryId, isForbidden) = await txRunner.ExecuteAsync(universityId, async innerCt =>
         {
             var product = await db.Products
-                .Include(p => p.Images)
-                .FirstOrDefaultAsync(p => p.Id == productId && p.Status != ProductStatus.Deleted, innerCt)
+                .AsNoTracking()
+                .Where(p => p.Id == productId && p.Status != ProductStatus.Deleted)
+                .Select(p => new
+                {
+                    p.SellerId,
+                    p.CampusId,
+                    p.CategoryId,
+                    ImageCount = p.Images.Count
+                })
+                .FirstOrDefaultAsync(innerCt)
                 ?? throw new NotFoundException("PRODUCT_NOT_FOUND", "El producto solicitado no existe.");
 
             if (product.SellerId != userId)
             {
-                await auditWriter.WriteAsync(
-                    "AccessDeniedIdor",
-                    SecurityAuditOutcome.Denied,
-                    universityId: universityId,
-                    userId: userId,
-                    resourceType: "Product",
-                    resourceId: productId,
-                    clientIp: clientIp,
-                    ct: innerCt);
-
-                throw new ForbiddenException("ACCESS_DENIED", "No tienes permiso para modificar este producto.");
+                return ((ProductImage?)null, Guid.Empty, Guid.Empty, true);
             }
 
-            if (product.Images.Count >= GetPresignedUploadUrlUseCase.MaxImagesPerProduct)
+            if (product.ImageCount >= GetPresignedUploadUrlUseCase.MaxImagesPerProduct)
             {
                 throw new ConflictException("MAX_IMAGES_EXCEEDED", "El producto ya alcanzó el límite de 5 imágenes.");
             }
 
             if (request.IsPrimary)
             {
-                foreach (var existing in product.Images.Where(i => i.IsPrimary))
-                {
-                    existing.IsPrimary = false;
-                }
+                await db.ProductImages
+                    .Where(i => i.ProductId == productId && i.IsPrimary)
+                    .ExecuteUpdateAsync(s => s.SetProperty(i => i.IsPrimary, false), innerCt);
             }
 
             var newImage = new ProductImage
@@ -96,8 +93,23 @@ public sealed class ConfirmProductImageUseCase(
 
             db.ProductImages.Add(newImage);
             await db.SaveChangesAsync(innerCt);
-            return (newImage, product.CampusId, product.CategoryId);
+            return ((ProductImage?)newImage, product.CampusId, product.CategoryId, false);
         }, ct);
+
+        if (isForbidden || image is null)
+        {
+            await auditWriter.WriteAsync(
+                "AccessDeniedIdor",
+                SecurityAuditOutcome.Denied,
+                universityId: universityId,
+                userId: userId,
+                resourceType: "Product",
+                resourceId: productId,
+                clientIp: clientIp,
+                ct: ct);
+
+            throw new ForbiddenException("ACCESS_DENIED", "No tienes permiso para modificar este producto.");
+        }
 
         await catalogCache.InvalidateCampusAsync(universityId, campusId, categoryId, ct);
 

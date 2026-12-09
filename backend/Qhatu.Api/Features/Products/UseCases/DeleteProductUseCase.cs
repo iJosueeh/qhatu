@@ -31,7 +31,7 @@ public sealed class DeleteProductUseCase(
         string? clientIp,
         CancellationToken ct)
     {
-        var (campusId, categoryId) = await txRunner.ExecuteAsync(universityId, async innerCt =>
+        var (campusId, categoryId, isForbidden) = await txRunner.ExecuteAsync(universityId, async innerCt =>
         {
             var product = await db.Products
                 .FirstOrDefaultAsync(p => p.Id == productId && p.Status != ProductStatus.Deleted, innerCt)
@@ -39,17 +39,7 @@ public sealed class DeleteProductUseCase(
 
             if (product.SellerId != userId)
             {
-                await auditWriter.WriteAsync(
-                    "AccessDeniedIdor",
-                    SecurityAuditOutcome.Denied,
-                    universityId: universityId,
-                    userId: userId,
-                    resourceType: "Product",
-                    resourceId: productId,
-                    clientIp: clientIp,
-                    ct: innerCt);
-
-                throw new ForbiddenException("ACCESS_DENIED", "No tienes permiso para eliminar este producto.");
+                return (Guid.Empty, Guid.Empty, true);
             }
 
             var targetCampus = product.CampusId;
@@ -66,8 +56,23 @@ public sealed class DeleteProductUseCase(
             }
 
             await db.SaveChangesAsync(innerCt);
-            return (targetCampus, targetCategory);
+            return (targetCampus, targetCategory, false);
         }, ct);
+
+        if (isForbidden)
+        {
+            await auditWriter.WriteAsync(
+                "AccessDeniedIdor",
+                SecurityAuditOutcome.Denied,
+                universityId: universityId,
+                userId: userId,
+                resourceType: "Product",
+                resourceId: productId,
+                clientIp: clientIp,
+                ct: ct);
+
+            throw new ForbiddenException("ACCESS_DENIED", "No tienes permiso para eliminar este producto.");
+        }
 
         await catalogCache.InvalidateCampusAsync(universityId, campusId, categoryId, ct);
         await realtimeNotifier.NotifyProductAvailabilityChangedAsync(

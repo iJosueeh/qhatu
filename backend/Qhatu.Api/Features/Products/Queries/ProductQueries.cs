@@ -93,6 +93,7 @@ public sealed class ProductQueries(
             var totalCount = await query.CountAsync(innerCt);
             var rawItems = await query
                 .OrderByDescending(p => p.CreatedAt)
+                .ThenByDescending(p => p.Id)
                 .Skip((normalizedPage - 1) * normalizedSize)
                 .Take(normalizedSize)
                 .Select(p => new

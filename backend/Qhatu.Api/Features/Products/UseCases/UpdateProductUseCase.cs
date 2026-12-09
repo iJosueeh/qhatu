@@ -48,7 +48,7 @@ public sealed class UpdateProductUseCase(
         }
 
         var price = Money.Positive(request.Price);
-        var (oldCampusId, oldCategoryId, newStatus) = await txRunner.ExecuteAsync(universityId, async innerCt =>
+        var (oldCampusId, oldCategoryId, newStatus, isForbidden) = await txRunner.ExecuteAsync(universityId, async innerCt =>
         {
             var product = await db.Products
                 .FirstOrDefaultAsync(p => p.Id == productId && p.Status != ProductStatus.Deleted, innerCt)
@@ -56,17 +56,7 @@ public sealed class UpdateProductUseCase(
 
             if (product.SellerId != userId)
             {
-                await auditWriter.WriteAsync(
-                    "AccessDeniedIdor",
-                    SecurityAuditOutcome.Denied,
-                    universityId: universityId,
-                    userId: userId,
-                    resourceType: "Product",
-                    resourceId: productId,
-                    clientIp: clientIp,
-                    ct: innerCt);
-
-                throw new ForbiddenException("ACCESS_DENIED", "No tienes permiso para modificar este producto.");
+                return (Guid.Empty, Guid.Empty, ProductStatus.Draft, true);
             }
 
             var prevCampus = product.CampusId;
@@ -85,8 +75,23 @@ public sealed class UpdateProductUseCase(
                 : request.Status;
 
             await db.SaveChangesAsync(innerCt);
-            return (prevCampus, prevCategory, product.Status);
+            return (prevCampus, prevCategory, product.Status, false);
         }, ct);
+
+        if (isForbidden)
+        {
+            await auditWriter.WriteAsync(
+                "AccessDeniedIdor",
+                SecurityAuditOutcome.Denied,
+                universityId: universityId,
+                userId: userId,
+                resourceType: "Product",
+                resourceId: productId,
+                clientIp: clientIp,
+                ct: ct);
+
+            throw new ForbiddenException("ACCESS_DENIED", "No tienes permiso para modificar este producto.");
+        }
 
         await catalogCache.InvalidateCampusAsync(universityId, oldCampusId, oldCategoryId, ct);
         if (oldCampusId != request.CampusId || oldCategoryId != request.CategoryId)
