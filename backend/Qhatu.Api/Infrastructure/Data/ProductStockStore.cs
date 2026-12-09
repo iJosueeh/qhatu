@@ -46,24 +46,36 @@ public interface IProductStockStore
 public sealed class ProductStockStore(QhatuDbContext db) : IProductStockStore
 {
     private const string DecrementSql = """
+        WITH requested AS (
+            SELECT u.id, u.qty
+            FROM unnest(@ids, @qtys) AS u(id, qty)
+            ORDER BY u.id
+        )
         UPDATE products AS p
-        SET stock = p.stock - @qty,
-            status = CASE WHEN p.stock - @qty = 0 THEN 'OutOfStock' ELSE p.status END
-        WHERE p.id = @id
+        SET stock = p.stock - r.qty,
+            status = CASE WHEN p.stock - r.qty = 0 THEN 'OutOfStock' ELSE p.status END
+        FROM requested AS r
+        WHERE p.id = r.id
           AND p.university_id = @university_id
           AND p.status = 'Active'
-          AND p.stock >= @qty
-        RETURNING p.stock, p.price, p.category_id;
+          AND p.stock >= r.qty
+        RETURNING p.id, r.qty, p.stock, p.price, p.category_id;
         """;
 
     private const string RestoreSql = """
+        WITH requested AS (
+            SELECT u.id, u.qty
+            FROM unnest(@ids, @qtys) AS u(id, qty)
+            ORDER BY u.id
+        )
         UPDATE products AS p
-        SET stock = p.stock + @qty,
+        SET stock = p.stock + r.qty,
             status = CASE WHEN p.status = 'OutOfStock' THEN 'Active' ELSE p.status END
-        WHERE p.id = @id
+        FROM requested AS r
+        WHERE p.id = r.id
           AND p.university_id = @university_id
           AND p.status <> 'Deleted'
-        RETURNING p.category_id, p.campus_id, p.stock, p.status;
+        RETURNING p.id, p.category_id, p.campus_id, p.stock, p.status;
         """;
 
     /// <inheritdoc />
@@ -72,31 +84,41 @@ public sealed class ProductStockStore(QhatuDbContext db) : IProductStockStore
         IReadOnlyList<(Guid ProductId, int Quantity)> items,
         CancellationToken ct)
     {
-        var (conn, tx) = await GetOpenTransactionAsync(ct);
-        var results = new List<DecrementedProductResult>(items.Count);
-
-        foreach (var (productId, quantity) in items.OrderBy(i => i.ProductId))
+        if (items.Count == 0)
         {
-            await using var cmd = conn.CreateCommand();
-            cmd.Transaction = tx;
-            cmd.CommandText = DecrementSql;
-            AddParam(cmd, "id", productId);
-            AddParam(cmd, "university_id", universityId);
-            AddParam(cmd, "qty", quantity);
+            return [];
+        }
 
-            await using var reader = await cmd.ExecuteReaderAsync(ct);
-            if (!await reader.ReadAsync(ct))
-            {
-                throw new ConflictException(
-                    "INSUFFICIENT_STOCK",
-                    "No hay stock suficiente o el producto ya no está disponible para completar tu pedido.");
-            }
+        var ordered = NormalizeAndOrderItems(items);
+        var ids = ordered.Select(i => i.ProductId).ToArray();
+        var qtys = ordered.Select(i => i.Quantity).ToArray();
 
-            var remainingStock = reader.GetInt32(0);
-            var price = Money.Positive(reader.GetDecimal(1));
-            var categoryId = reader.GetGuid(2);
+        var (conn, tx) = await GetOpenTransactionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = DecrementSql;
+        AddParam(cmd, "ids", ids);
+        AddParam(cmd, "qtys", qtys);
+        AddParam(cmd, "university_id", universityId);
+
+        var results = new List<DecrementedProductResult>(ordered.Count);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            var productId = reader.GetGuid(0);
+            var quantity = reader.GetInt32(1);
+            var remainingStock = reader.GetInt32(2);
+            var price = Money.Positive(reader.GetDecimal(3));
+            var categoryId = reader.GetGuid(4);
 
             results.Add(new DecrementedProductResult(productId, quantity, price, remainingStock, categoryId));
+        }
+
+        if (results.Count != ordered.Count)
+        {
+            throw new ConflictException(
+                "INSUFFICIENT_STOCK",
+                "No hay stock suficiente o el producto ya no está disponible para completar tu pedido.");
         }
 
         return results;
@@ -108,32 +130,45 @@ public sealed class ProductStockStore(QhatuDbContext db) : IProductStockStore
         IReadOnlyList<(Guid ProductId, int Quantity)> items,
         CancellationToken ct)
     {
-        var (conn, tx) = await GetOpenTransactionAsync(ct);
-        var results = new List<RestoredProductResult>(items.Count);
-
-        foreach (var (productId, quantity) in items.OrderBy(i => i.ProductId))
+        if (items.Count == 0)
         {
-            await using var cmd = conn.CreateCommand();
-            cmd.Transaction = tx;
-            cmd.CommandText = RestoreSql;
-            AddParam(cmd, "id", productId);
-            AddParam(cmd, "university_id", universityId);
-            AddParam(cmd, "qty", quantity);
+            return [];
+        }
 
-            await using var reader = await cmd.ExecuteReaderAsync(ct);
-            if (await reader.ReadAsync(ct))
-            {
-                results.Add(new RestoredProductResult(
-                    productId,
-                    reader.GetGuid(0),
-                    reader.GetGuid(1),
-                    reader.GetInt32(2),
-                    reader.GetString(3)));
-            }
+        var ordered = NormalizeAndOrderItems(items);
+        var ids = ordered.Select(i => i.ProductId).ToArray();
+        var qtys = ordered.Select(i => i.Quantity).ToArray();
+
+        var (conn, tx) = await GetOpenTransactionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = RestoreSql;
+        AddParam(cmd, "ids", ids);
+        AddParam(cmd, "qtys", qtys);
+        AddParam(cmd, "university_id", universityId);
+
+        var results = new List<RestoredProductResult>(ordered.Count);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            results.Add(new RestoredProductResult(
+                reader.GetGuid(0),
+                reader.GetGuid(1),
+                reader.GetGuid(2),
+                reader.GetInt32(3),
+                reader.GetString(4)));
         }
 
         return results;
     }
+
+    private static List<(Guid ProductId, int Quantity)> NormalizeAndOrderItems(
+        IReadOnlyList<(Guid ProductId, int Quantity)> items) =>
+        items
+            .GroupBy(i => i.ProductId)
+            .Select(g => (ProductId: g.Key, Quantity: g.Sum(x => x.Quantity)))
+            .OrderBy(i => i.ProductId)
+            .ToList();
 
     private async Task<(NpgsqlConnection Connection, NpgsqlTransaction Transaction)> GetOpenTransactionAsync(CancellationToken ct)
     {

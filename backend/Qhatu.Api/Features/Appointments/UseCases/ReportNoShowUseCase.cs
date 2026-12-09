@@ -43,7 +43,7 @@ public sealed class ReportNoShowUseCase(
     {
         var now = DateTimeOffset.UtcNow;
 
-        var (appointment, buyerId, restoredItems) = await txRunner.ExecuteAsync(universityId, async innerCt =>
+        var (appointment, buyerId, restoredItems, isForbidden) = await txRunner.ExecuteAsync(universityId, async innerCt =>
         {
             var appt = await db.Appointments
                 .Include(a => a.Order)
@@ -53,17 +53,7 @@ public sealed class ReportNoShowUseCase(
 
             if (appt.SellerId != sellerId)
             {
-                await auditWriter.WriteAsync(
-                    "AccessDeniedIdor",
-                    SecurityAuditOutcome.Denied,
-                    universityId: universityId,
-                    userId: sellerId,
-                    resourceType: "Appointment",
-                    resourceId: appointmentId,
-                    clientIp: clientIp,
-                    ct: innerCt);
-
-                throw new ForbiddenException("ACCESS_DENIED", "No tienes permiso para reportar esta cita.");
+                return ((Appointment?)null, Guid.Empty, (IReadOnlyList<RestoredProductResult>)[], true);
             }
 
             db.Entry(appt).Property(a => a.Version).OriginalValue = request.Version;
@@ -106,8 +96,23 @@ public sealed class ReportNoShowUseCase(
             });
 
             await db.SaveChangesAsync(innerCt);
-            return (appt, appt.Order.BuyerId, restored);
+            return ((Appointment?)appt, appt.Order.BuyerId, restored, false);
         }, ct);
+
+        if (isForbidden || appointment is null)
+        {
+            await auditWriter.WriteAsync(
+                "AccessDeniedIdor",
+                SecurityAuditOutcome.Denied,
+                universityId: universityId,
+                userId: sellerId,
+                resourceType: "Appointment",
+                resourceId: appointmentId,
+                clientIp: clientIp,
+                ct: ct);
+
+            throw new ForbiddenException("ACCESS_DENIED", "No tienes permiso para reportar esta cita.");
+        }
 
         // Post-commit: invalidación de caché, auditoría y seam realtime
         foreach (var group in restoredItems.GroupBy(r => new { r.CampusId, r.CategoryId }))

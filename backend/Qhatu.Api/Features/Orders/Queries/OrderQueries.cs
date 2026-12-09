@@ -113,15 +113,16 @@ public sealed class OrderQueries(
     }
 
     /// <inheritdoc />
-    public Task<OrderDetailResponse> GetByIdAsync(
+    public async Task<OrderDetailResponse> GetByIdAsync(
         Guid orderId,
         Guid currentUserId,
         Guid universityId,
         string? clientIp,
-        CancellationToken ct) =>
-        txRunner.ExecuteAsync(universityId, async innerCt =>
+        CancellationToken ct)
+    {
+        var raw = await txRunner.ExecuteAsync(universityId, async innerCt =>
         {
-            var raw = await db.Orders
+            var found = await db.Orders
                 .AsNoTracking()
                 .Where(o => o.Id == orderId)
                 .Select(o => new
@@ -162,55 +163,58 @@ public sealed class OrderQueries(
                 .FirstOrDefaultAsync(innerCt)
                 ?? throw new NotFoundException("ORDER_NOT_FOUND", "El pedido solicitado no existe.");
 
-            if (raw.BuyerId != currentUserId && raw.SellerId != currentUserId)
-            {
-                await auditWriter.WriteAsync(
-                    "AccessDeniedIdor",
-                    SecurityAuditOutcome.Denied,
-                    universityId: universityId,
-                    userId: currentUserId,
-                    resourceType: "Order",
-                    resourceId: orderId,
-                    clientIp: clientIp,
-                    ct: innerCt);
-
-                throw new ForbiddenException("ACCESS_DENIED", "No tienes permiso para ver este pedido.");
-            }
-
-            if (raw.Appointment is null)
-            {
-                throw new NotFoundException("APPOINTMENT_NOT_FOUND", "La cita del pedido no fue encontrada.");
-            }
-
-            // El OTP en claro se descifra exclusivamente para el comprador
-            var otpCode = raw.BuyerId == currentUserId
-                ? otpCrypto.DecryptOtp(raw.Appointment.OtpCiphertext)
-                : null;
-
-            return new OrderDetailResponse(
-                raw.Id,
-                raw.UniversityId,
-                raw.CampusId,
-                raw.CampusName,
-                raw.BuyerId,
-                raw.BuyerName,
-                raw.SellerId,
-                raw.SellerName,
-                raw.Total.Amount,
-                raw.PaymentMethod,
-                raw.Status,
-                raw.CreatedAt,
-                raw.Items.Select(i => new OrderItemResponse(i.ProductId, i.ProductTitle, i.Quantity, i.UnitPrice.Amount)).ToList(),
-                new AppointmentSummaryResponse(
-                    raw.Appointment.Id,
-                    raw.Appointment.MeetingPointId,
-                    raw.Appointment.MeetingPointName,
-                    raw.Appointment.MeetingPointReference,
-                    raw.Appointment.StartsAt,
-                    raw.Appointment.EndsAt,
-                    raw.Appointment.Status,
-                    raw.Appointment.FailedAttempts,
-                    raw.Appointment.Version,
-                    otpCode));
+            return found;
         }, ct);
+
+        if (raw.BuyerId != currentUserId && raw.SellerId != currentUserId)
+        {
+            await auditWriter.WriteAsync(
+                "AccessDeniedIdor",
+                SecurityAuditOutcome.Denied,
+                universityId: universityId,
+                userId: currentUserId,
+                resourceType: "Order",
+                resourceId: orderId,
+                clientIp: clientIp,
+                ct: ct);
+
+            throw new ForbiddenException("ACCESS_DENIED", "No tienes permiso para ver este pedido.");
+        }
+
+        if (raw.Appointment is null)
+        {
+            throw new NotFoundException("APPOINTMENT_NOT_FOUND", "La cita del pedido no fue encontrada.");
+        }
+
+        // El OTP en claro se descifra exclusivamente para el comprador
+        var otpCode = raw.BuyerId == currentUserId
+            ? otpCrypto.DecryptOtp(raw.Appointment.OtpCiphertext)
+            : null;
+
+        return new OrderDetailResponse(
+            raw.Id,
+            raw.UniversityId,
+            raw.CampusId,
+            raw.CampusName,
+            raw.BuyerId,
+            raw.BuyerName,
+            raw.SellerId,
+            raw.SellerName,
+            raw.Total.Amount,
+            raw.PaymentMethod,
+            raw.Status,
+            raw.CreatedAt,
+            raw.Items.Select(i => new OrderItemResponse(i.ProductId, i.ProductTitle, i.Quantity, i.UnitPrice.Amount)).ToList(),
+            new AppointmentSummaryResponse(
+                raw.Appointment.Id,
+                raw.Appointment.MeetingPointId,
+                raw.Appointment.MeetingPointName,
+                raw.Appointment.MeetingPointReference,
+                raw.Appointment.StartsAt,
+                raw.Appointment.EndsAt,
+                raw.Appointment.Status,
+                raw.Appointment.FailedAttempts,
+                raw.Appointment.Version,
+                otpCode));
+    }
 }

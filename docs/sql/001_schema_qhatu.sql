@@ -288,7 +288,7 @@ CREATE TABLE order_items (
 
     CONSTRAINT pk_order_items PRIMARY KEY (id),
     CONSTRAINT fk_order_items_order FOREIGN KEY (order_id)
-        REFERENCES orders (id) ON DELETE CASCADE,
+        REFERENCES orders (id) ON DELETE RESTRICT,
     CONSTRAINT fk_order_items_product FOREIGN KEY (product_id)
         REFERENCES products (id) ON DELETE RESTRICT,
     CONSTRAINT ck_order_items_quantity CHECK (quantity > 0),
@@ -309,9 +309,16 @@ CREATE TABLE order_status_history (
     CONSTRAINT fk_order_status_history_university FOREIGN KEY (university_id)
         REFERENCES universities (id),
     CONSTRAINT fk_order_status_history_order FOREIGN KEY (order_id)
-        REFERENCES orders (id) ON DELETE CASCADE,
+        REFERENCES orders (id) ON DELETE RESTRICT,
     CONSTRAINT fk_order_status_history_actor FOREIGN KEY (actor_id)
-        REFERENCES users (id)
+        REFERENCES users (id),
+    CONSTRAINT ck_order_status_history_prev CHECK (
+        previous_status IS NULL
+        OR previous_status IN ('PendingAppointment', 'Confirmed', 'Delivered', 'Cancelled')
+    ),
+    CONSTRAINT ck_order_status_history_new CHECK (
+        new_status IN ('PendingAppointment', 'Confirmed', 'Delivered', 'Cancelled')
+    )
 );
 
 CREATE TABLE appointments (
@@ -332,7 +339,7 @@ CREATE TABLE appointments (
     CONSTRAINT pk_appointments PRIMARY KEY (id),
     CONSTRAINT uq_appointments_order UNIQUE (order_id),
     CONSTRAINT fk_appointments_order_seller_tenant FOREIGN KEY (university_id, seller_id, order_id)
-        REFERENCES orders (university_id, seller_id, id) ON DELETE CASCADE,
+        REFERENCES orders (university_id, seller_id, id) ON DELETE RESTRICT,
     CONSTRAINT fk_appointments_university FOREIGN KEY (university_id)
         REFERENCES universities (id),
     CONSTRAINT fk_appointments_seller FOREIGN KEY (seller_id)
@@ -364,7 +371,8 @@ CREATE TABLE user_penalties (
     CONSTRAINT fk_user_penalties_user FOREIGN KEY (user_id)
         REFERENCES users (id) ON DELETE CASCADE,
     CONSTRAINT fk_user_penalties_appointment FOREIGN KEY (appointment_id)
-        REFERENCES appointments (id) ON DELETE SET NULL
+        REFERENCES appointments (id) ON DELETE SET NULL,
+    CONSTRAINT ck_user_penalties_score_delta CHECK (score_delta BETWEEN -5.00 AND 5.00)
 );
 
 -- ============================================================================
@@ -438,6 +446,11 @@ CREATE INDEX ix_products_catalog_campus_recent
     INCLUDE (title, price, category_id, seller_id)
     WHERE status = 'Active' AND stock > 0;
 
+CREATE INDEX ix_products_catalog_univ_recent
+    ON products (university_id, created_at DESC)
+    INCLUDE (title, price, category_id, campus_id, seller_id)
+    WHERE status = 'Active' AND stock > 0;
+
 CREATE INDEX ix_products_title_trgm
     ON products USING GIN (title gin_trgm_ops)
     WHERE status = 'Active' AND stock > 0;
@@ -448,9 +461,6 @@ CREATE INDEX ix_products_seller_status
 CREATE UNIQUE INDEX uq_product_images_primary
     ON product_images (product_id)
     WHERE is_primary = true;
-
-CREATE INDEX ix_product_images_product_order
-    ON product_images (product_id, sort_order);
 
 CREATE INDEX ix_favorites_product_id
     ON favorites (product_id);
@@ -483,6 +493,9 @@ CREATE INDEX ix_order_items_product_id
 CREATE INDEX ix_order_status_history_order_date
     ON order_status_history (order_id, created_at DESC);
 
+CREATE INDEX ix_order_status_history_actor
+    ON order_status_history (actor_id);
+
 CREATE INDEX ix_appointments_campus_time_active
     ON appointments (university_id, campus_id, starts_at, status)
     WHERE status IN ('Pending', 'Confirmed');
@@ -496,6 +509,10 @@ CREATE INDEX ix_appointments_meeting_point
 
 CREATE INDEX ix_user_penalties_user_date
     ON user_penalties (university_id, user_id, created_at DESC);
+
+CREATE INDEX ix_user_penalties_appointment
+    ON user_penalties (appointment_id)
+    WHERE appointment_id IS NOT NULL;
 
 CREATE INDEX ix_notifications_user_unread
     ON notifications (user_id, created_at DESC)
@@ -530,6 +547,10 @@ CREATE INDEX ix_security_audit_logs_created_at
 CREATE INDEX ix_security_audit_logs_user_event
     ON security_audit_logs (user_id, event_type, created_at DESC)
     WHERE user_id IS NOT NULL;
+
+CREATE INDEX ix_security_audit_logs_univ_date
+    ON security_audit_logs (university_id, created_at DESC)
+    WHERE university_id IS NOT NULL;
 
 -- ============================================================================
 -- 8. Row-Level Security (RLS) Multi-Tenant por university_id

@@ -94,7 +94,7 @@ internal sealed class OrderItemConfiguration : IEntityTypeConfiguration<OrderIte
             .HasPrecision(10, 2)
             .IsRequired();
 
-        builder.HasOne(x => x.Order).WithMany(o => o.Items).HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.Order).WithMany(o => o.Items).HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
     }
 }
@@ -111,7 +111,7 @@ internal sealed class OrderStatusHistoryConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.Reason).HasMaxLength(250);
         builder.Property(x => x.CreatedAt).IsRequired();
 
-        builder.HasOne(x => x.Order).WithMany(o => o.StatusHistory).HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.Order).WithMany(o => o.StatusHistory).HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.Actor).WithMany().HasForeignKey(x => x.ActorId);
     }
 }
@@ -137,7 +137,7 @@ internal sealed class AppointmentConfiguration : IEntityTypeConfiguration<Appoin
             .WithOne(o => o.Appointment)
             .HasPrincipalKey<Order>(o => new { o.UniversityId, o.SellerId, o.Id })
             .HasForeignKey<Appointment>(x => new { x.UniversityId, x.SellerId, x.OrderId })
-            .OnDelete(DeleteBehavior.Cascade);
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(x => x.MeetingPoint)
             .WithMany()

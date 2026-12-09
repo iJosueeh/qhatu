@@ -41,7 +41,7 @@ public sealed class CompleteAppointmentOtpUseCase(
     {
         var now = DateTimeOffset.UtcNow;
 
-        var (appointment, buyerId, completed, failedAttempts) = await txRunner.ExecuteAsync(universityId, async innerCt =>
+        var (appointment, buyerId, completed, failedAttempts, isForbidden) = await txRunner.ExecuteAsync(universityId, async innerCt =>
         {
             var appt = await db.Appointments
                 .Include(a => a.Order)
@@ -50,17 +50,7 @@ public sealed class CompleteAppointmentOtpUseCase(
 
             if (appt.SellerId != sellerId)
             {
-                await auditWriter.WriteAsync(
-                    "AccessDeniedIdor",
-                    SecurityAuditOutcome.Denied,
-                    universityId: universityId,
-                    userId: sellerId,
-                    resourceType: "Appointment",
-                    resourceId: appointmentId,
-                    clientIp: clientIp,
-                    ct: innerCt);
-
-                throw new ForbiddenException("ACCESS_DENIED", "No tienes permiso para validar esta cita.");
+                return ((Appointment?)null, Guid.Empty, false, (short)0, true);
             }
 
             db.Entry(appt).Property(a => a.Version).OriginalValue = request.Version;
@@ -85,8 +75,23 @@ public sealed class CompleteAppointmentOtpUseCase(
             }
 
             await db.SaveChangesAsync(innerCt);
-            return (appt, appt.Order.BuyerId, isCompleted, appt.FailedAttempts);
+            return ((Appointment?)appt, appt.Order.BuyerId, isCompleted, appt.FailedAttempts, false);
         }, ct);
+
+        if (isForbidden || appointment is null)
+        {
+            await auditWriter.WriteAsync(
+                "AccessDeniedIdor",
+                SecurityAuditOutcome.Denied,
+                universityId: universityId,
+                userId: sellerId,
+                resourceType: "Appointment",
+                resourceId: appointmentId,
+                clientIp: clientIp,
+                ct: ct);
+
+            throw new ForbiddenException("ACCESS_DENIED", "No tienes permiso para validar esta cita.");
+        }
 
         if (!completed)
         {

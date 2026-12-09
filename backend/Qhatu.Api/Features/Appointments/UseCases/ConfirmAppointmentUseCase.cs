@@ -40,7 +40,7 @@ public sealed class ConfirmAppointmentUseCase(
     {
         var now = DateTimeOffset.UtcNow;
 
-        var (appointment, buyerId) = await txRunner.ExecuteAsync(universityId, async innerCt =>
+        var (appointment, buyerId, isForbidden) = await txRunner.ExecuteAsync(universityId, async innerCt =>
         {
             var appt = await db.Appointments
                 .Include(a => a.Order)
@@ -49,17 +49,7 @@ public sealed class ConfirmAppointmentUseCase(
 
             if (appt.SellerId != sellerId)
             {
-                await auditWriter.WriteAsync(
-                    "AccessDeniedIdor",
-                    SecurityAuditOutcome.Denied,
-                    universityId: universityId,
-                    userId: sellerId,
-                    resourceType: "Appointment",
-                    resourceId: appointmentId,
-                    clientIp: clientIp,
-                    ct: innerCt);
-
-                throw new ForbiddenException("ACCESS_DENIED", "No tienes permiso para confirmar esta cita.");
+                return ((Appointment?)null, Guid.Empty, true);
             }
 
             db.Entry(appt).Property(a => a.Version).OriginalValue = request.Version;
@@ -79,8 +69,23 @@ public sealed class ConfirmAppointmentUseCase(
             });
 
             await db.SaveChangesAsync(innerCt);
-            return (appt, appt.Order.BuyerId);
+            return ((Appointment?)appt, appt.Order.BuyerId, false);
         }, ct);
+
+        if (isForbidden || appointment is null)
+        {
+            await auditWriter.WriteAsync(
+                "AccessDeniedIdor",
+                SecurityAuditOutcome.Denied,
+                universityId: universityId,
+                userId: sellerId,
+                resourceType: "Appointment",
+                resourceId: appointmentId,
+                clientIp: clientIp,
+                ct: ct);
+
+            throw new ForbiddenException("ACCESS_DENIED", "No tienes permiso para confirmar esta cita.");
+        }
 
         await realtimeNotifier.NotifyAppointmentStatusChangedAsync(
             universityId,

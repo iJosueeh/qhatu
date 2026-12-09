@@ -20,10 +20,11 @@ public sealed class AccountExportQuery(
     public Task<AccountDataExportResponse?> ExecuteAsync(Guid userId, CancellationToken ct) =>
         txRunner.ExecuteInCurrentTenantAsync(async innerCt =>
         {
-            var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && u.IsActive, innerCt);
-            var profile = user is null
-                ? null
-                : await db.StudentProfiles.AsNoTracking().FirstOrDefaultAsync(sp => sp.UserId == user.Id, innerCt);
+            var user = await db.Users
+                .AsNoTracking()
+                .Include(u => u.StudentProfile)
+                .FirstOrDefaultAsync(u => u.Id == userId && u.IsActive, innerCt);
+            var profile = user?.StudentProfile;
 
             if (user is null || profile is null)
             {

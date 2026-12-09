@@ -20,13 +20,13 @@ public sealed class GetCurrentUserQuery(
     public Task<CurrentUserResponse?> ExecuteAsync(Guid userId, CancellationToken ct) =>
         txRunner.ExecuteInCurrentTenantAsync<CurrentUserResponse?>(async innerCt =>
         {
-            var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && u.IsActive, innerCt);
-            var profile = user is null
-                ? null
-                : await db.StudentProfiles.AsNoTracking().FirstOrDefaultAsync(sp => sp.UserId == user.Id, innerCt);
+            var user = await db.Users
+                .AsNoTracking()
+                .Include(u => u.StudentProfile)
+                .FirstOrDefaultAsync(u => u.Id == userId && u.IsActive, innerCt);
 
-            return user is not null && profile is not null
-                ? AuthTokenHelper.ToCurrentUserResponse(user, profile)
+            return user?.StudentProfile is not null
+                ? AuthTokenHelper.ToCurrentUserResponse(user, user.StudentProfile)
                 : null;
         }, ct);
 }

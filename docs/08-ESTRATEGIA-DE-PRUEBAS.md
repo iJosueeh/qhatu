@@ -61,3 +61,5 @@
 | **ST-07: Cabeceras CSP y Hardening HTTP** | `API8` / `XSS` | Playwright verifica en respuesta de `/` y `/appointments` la presencia de `Content-Security-Policy` (con `nonce` dinámico, sin `unsafe-eval`), `Strict-Transport-Security`, `X-Frame-Options: DENY` y `X-Content-Type-Options: nosniff`. |
 | **ST-08: Anonimización ARCO (Ley 29733)** | `Ley N.° 29733` | `DELETE /api/account` sin órdenes activas anonimiza `institutional_email`, `student_code`, `full_name` y `career`, revoca sesiones en Redis (`401` en siguiente `/refresh`) y conserva `orders` históricas íntegras. |
 | **ST-09: Redacción de PII y RFC 9457 en Producción** | `A.8.15`, `API8` | En entorno `Production`, una excepción simulada en `Auth` y un `500` no controlado no filtran `Password`, `Token`, `InstitutionalEmail` ni *stack traces* en `stdout` ni en `ProblemDetails.Detail`. |
+
+> **Referencia de diseño futuro (Fase 2 — fuera del alcance del MVP):** La estrategia de idempotencia, concurrencia, webhooks y conciliación para pagos con tarjeta (Culqi / Stripe) está documentada en [13-ADR-PASARELA-PAGOS-FASE2.md](file:///home/ijosueeh/Documentos/Proyectos/qhatu/docs/13-ADR-PASARELA-PAGOS-FASE2.md).

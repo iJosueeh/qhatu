@@ -24,7 +24,24 @@ public sealed class CartQueries(
             var cart = await db.Carts
                 .AsNoTracking()
                 .Where(c => c.UserId == userId)
-                .Select(c => new { c.Id })
+                .Select(c => new
+                {
+                    c.Id,
+                    Items = c.Items.Select(ci => new
+                    {
+                        ci.ProductId,
+                        ci.Quantity,
+                        ci.Product.Title,
+                        ci.Product.Price,
+                        ci.Product.Stock,
+                        ci.Product.Status,
+                        ci.Product.SellerId,
+                        SellerName = ci.Product.Seller.StudentProfile!.FullName,
+                        ci.Product.CampusId,
+                        CampusName = ci.Product.Campus.Name,
+                        PrimaryImageUrl = ci.Product.Images.Where(i => i.IsPrimary).Select(i => i.PublicUrl).FirstOrDefault()
+                    }).ToList()
+                })
                 .FirstOrDefaultAsync(innerCt);
 
             if (cart is null)
@@ -32,24 +49,7 @@ public sealed class CartQueries(
                 return new CartResponse(null, 0, []);
             }
 
-            var rawItems = await db.CartItems
-                .AsNoTracking()
-                .Where(ci => ci.CartId == cart.Id)
-                .Select(ci => new
-                {
-                    ci.ProductId,
-                    ci.Quantity,
-                    ci.Product.Title,
-                    ci.Product.Price,
-                    ci.Product.Stock,
-                    ci.Product.Status,
-                    ci.Product.SellerId,
-                    SellerName = ci.Product.Seller.StudentProfile!.FullName,
-                    ci.Product.CampusId,
-                    CampusName = ci.Product.Campus.Name,
-                    PrimaryImageUrl = ci.Product.Images.Where(i => i.IsPrimary).Select(i => i.PublicUrl).FirstOrDefault()
-                })
-                .ToListAsync(innerCt);
+            var rawItems = cart.Items;
 
             var groups = rawItems
                 .GroupBy(i => new { i.SellerId, i.SellerName, i.CampusId, i.CampusName })
