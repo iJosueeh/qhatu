@@ -1,0 +1,52 @@
+services:
+  - type: web
+    name: qhatu-api
+    runtime: docker
+    region: virginia
+    plan: starter
+    dockerfilePath: backend/Qhatu.Api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ConnectionStrings__DefaultConnection
+        sync: false
+      - key: Redis__ConnectionString
+        sync: false
+      - key: Jwt__Issuer
+        value: https://api.qhatu.pe
+      - key: Jwt__Audience
+        value: qhatu-web
+      - key: Jwt__SigningKeys__0__KeyId
+        sync: false
+      - key: Jwt__SigningKeys__0__Secret
+        sync: false
+      - key: Jwt__SigningKeys__0__IsCurrent
+        value: "true"
+      - key: Crypto__RefreshTokenPepper
+        sync: false
+      - key: Crypto__OtpPepper
+        sync: false
+      - key: Crypto__CurrentAesKey
+        sync: false
+      - key: Crypto__AuditIpPepper
+        sync: false
+      - key: R2__AccountId
+        sync: false
+      - key: R2__AccessKeyId
+        sync: false
+      - key: R2__SecretAccessKey
+        sync: false
+      - key: R2__BucketName
+        sync: false
+      - key: R2__PublicBaseUrl
+        sync: false
+      - key: Email__Provider
+        value: Resend
+      - key: Email__ResendApiKey
+        sync: false
+      - key: Email__FromEmail
+        value: no-reply@qhatu.pe
+      - key: Email__FromName
+        value: Qhatu

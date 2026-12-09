@@ -22,4 +22,12 @@ public sealed class EmailOptions
     /// <summary>Nombre visible del remitente.</summary>
     [Required]
     public string FromName { get; init; } = "Qhatu";
+
+    /// <summary>Host SMTP para desarrollo local (ej. `localhost` o `mailpit`).</summary>
+    [Required]
+    public string SmtpHost { get; init; } = "localhost";
+
+    /// <summary>Puerto SMTP para desarrollo local (default `1025`).</summary>
+    [Range(1, 65535)]
+    public int SmtpPort { get; init; } = 1025;
 }
