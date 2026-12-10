@@ -66,7 +66,7 @@ flowchart LR
 
 ## 5. Sincronización Reactiva entre Vistas y Pestañas
 
-Para mantener sincronizados el Navbar (`cartCount`), el catálogo (`favorites`), el carrito y el seguimiento de citas sin duplicar estado ni inflar el bundle móvil (ver detalle en [12-TIEMPO-REAL-Y-FLUJO-DE-DATOS.md](file:///home/ijosueeh/Documentos/Proyectos/qhatu/docs/12-TIEMPO-REAL-Y-FLUJO-DE-DATOS.md)):
+Para mantener sincronizados el Navbar (`cartCount`), el catálogo (`favorites`), el carrito y el seguimiento de citas sin duplicar estado ni inflar el bundle móvil (ver matriz de caché y ciclo anti-obsoletos en [14-FRONTEND-DATA-FLOW-Y-CACHE.md](file:///home/ijosueeh/Documentos/Proyectos/qhatu/docs/14-FRONTEND-DATA-FLOW-Y-CACHE.md) y arquitectura en [12-TIEMPO-REAL-Y-FLUJO-DE-DATOS.md](file:///home/ijosueeh/Documentos/Proyectos/qhatu/docs/12-TIEMPO-REAL-Y-FLUJO-DE-DATOS.md)):
 
 1. **Refresco de Server Components:** Tras mutar datos en un Client Component, invocar `startTransition(() => router.refresh())` (no bloquea interacciones táctiles en campus) y `revalidateTag(...)` cuando la mutación pase por Server Actions / Route Handlers con tags.
 2. **Store Cliente Mínimo (`src/lib/sync/qhatu-store.ts`):** Usa `useSyncExternalStore` con `cartCount` y `favoriteIds: Set<string>` (`O(1)`), suscribiendo las tarjetas únicamente al booleano derivado (`useIsFavorite(id)`) para evitar re-renders en cascada.

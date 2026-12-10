@@ -160,7 +160,7 @@ public interface IRealtimeNotifier
 
 ## 3. Flujo Reactivo en Frontend (`qhatu-web`)
 
-Para garantizar que una mutación en cualquier pantalla (agregar/quitar favorito, actualizar carrito, confirmar cita, editar producto) sincronice automáticamente las demás vistas y pestañas sin inflar el bundle móvil:
+Para garantizar que una mutación en cualquier pantalla (agregar/quitar favorito, actualizar carrito, confirmar cita, editar producto) sincronice automáticamente las demás vistas y pestañas sin inflar el bundle móvil (ver matriz de renderizado, políticas de caché y presupuesto de librerías en [14-FRONTEND-DATA-FLOW-Y-CACHE.md](file:///home/ijosueeh/Documentos/Proyectos/qhatu/docs/14-FRONTEND-DATA-FLOW-Y-CACHE.md)):
 
 ### 3.1 Estrategia Híbrida en 4 Capas
 

@@ -61,7 +61,7 @@ COMMIT;
 - `R2__AccountId`, `R2__AccessKeyId`, `R2__SecretAccessKey`, `R2__BucketName`, `R2__PublicBaseUrl`: credenciales de bucket de desarrollo en Cloudflare R2.
 - `OTEL_EXPORTER_OTLP_ENDPOINT` *(opcional)*: endpoint OTLP/HTTP (ej. `http://localhost:4318` para Aspire Dashboard o Jaeger local); si se omite, no se exportan trazas/métricas externas.
 
-### Frontend (`frontend/qhatu-web/.env.local`)
+### Frontend (`frontend/.env.local`)
 - `API_BASE_URL=http://localhost:5000` (usado por SSR y por `/api/[...path]/route.ts`)
 - `NEXT_PUBLIC_API_URL=/api`
 
@@ -75,13 +75,13 @@ cd backend/Qhatu.Api
 dotnet watch run
 
 # Terminal 2: Frontend (Next.js App Router)
-cd frontend/qhatu-web
+cd frontend
 npm install
 npm run dev
 
 # Terminal 3: Pruebas de Integración y E2E
 dotnet test
-cd frontend/qhatu-web && npx playwright test
+cd frontend && npx playwright test
 # Auditoría SCA de dependencias NuGet (obligatoria antes de PR)
 dotnet list backend/Qhatu.Api/Qhatu.Api.csproj package --vulnerable --include-transitive
 ```
