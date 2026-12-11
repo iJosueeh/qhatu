@@ -1,10 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { ScrollReveal } from "@/components/ui/ScrollReveal";
 import { cn } from "@/lib/utils/cn";
+
+const MIN_AMOUNT = 15;
+const MAX_AMOUNT = 250;
+const TWEEN_DURATION_MS = 300;
 
 const PRESETS = [
   { label: "Snacks", amount: 25 },
@@ -41,10 +45,85 @@ const COMPARISON_ROWS = [
 
 export function SavingsComparison() {
   const [saleAmount, setSaleAmount] = useState(60);
+  const [displayAmount, setDisplayAmount] = useState(60);
+  const [isDragging, setIsDragging] = useState(false);
+
+  const rafRef = useRef<number | null>(null);
+  const currentDisplayRef = useRef(60);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+      }
+    };
+  }, []);
+
+  function animateTo(target: number) {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+
+    setSaleAmount(target);
+
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      currentDisplayRef.current = target;
+      setDisplayAmount(target);
+      return;
+    }
+
+    const from = currentDisplayRef.current;
+    if (Math.abs(target - from) < 0.01) {
+      currentDisplayRef.current = target;
+      setDisplayAmount(target);
+      return;
+    }
+
+    const startTime = performance.now();
+
+    const tick = (now: number) => {
+      const elapsed = now - startTime;
+      const progress = Math.min(elapsed / TWEEN_DURATION_MS, 1);
+      // Curva cúbica ease-out equivalente a cubic-bezier(0.23, 1, 0.32, 1)
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const next = from + (target - from) * eased;
+
+      currentDisplayRef.current = next;
+      setDisplayAmount(next);
+
+      if (progress < 1) {
+        rafRef.current = requestAnimationFrame(tick);
+      } else {
+        currentDisplayRef.current = target;
+        setDisplayAmount(target);
+        rafRef.current = null;
+      }
+    };
+
+    rafRef.current = requestAnimationFrame(tick);
+  }
+
+  function handleSliderChange(next: number) {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    setSaleAmount(next);
+    currentDisplayRef.current = next;
+    setDisplayAmount(next);
+  }
 
   const deliveryFeeRate = 0.22;
-  const deliveryNet = saleAmount * (1 - deliveryFeeRate);
-  const directSavings = saleAmount * deliveryFeeRate;
+  const deliveryNet = displayAmount * (1 - deliveryFeeRate);
+  const directSavings = displayAmount * deliveryFeeRate;
+  const sliderProgress = Math.min(
+    1,
+    Math.max(0, (displayAmount - MIN_AMOUNT) / (MAX_AMOUNT - MIN_AMOUNT)),
+  );
 
   return (
     <section aria-labelledby="comparison-heading" className="bg-surface py-14 md:py-20">
@@ -74,20 +153,43 @@ export function SavingsComparison() {
                   Monto de tu venta
                 </label>
                 <span className="tabular display text-2xl font-bold text-[var(--accent-crimson)]">
-                  S/ {saleAmount.toFixed(2)}
+                  S/ {displayAmount.toFixed(2)}
                 </span>
               </div>
 
-              <input
-                id="sale-amount-range"
-                type="range"
-                min={15}
-                max={250}
-                step={5}
-                value={saleAmount}
-                onChange={(e) => setSaleAmount(Number(e.target.value))}
-                className="mt-4 h-2 w-full cursor-pointer appearance-none rounded-full bg-surface-muted accent-[#be123c]"
-              />
+              {/* Slider sincronizado con pista GPU + thumb accesible */}
+              <div className="relative mt-4 flex h-7 items-center select-none">
+                <div className="relative h-2 w-full overflow-hidden rounded-full bg-surface-muted">
+                  <div
+                    className="h-full w-full origin-left rounded-full bg-[#be123c] will-change-transform"
+                    style={{ transform: `scaleX(${sliderProgress})` }}
+                  />
+                </div>
+
+                <div
+                  aria-hidden="true"
+                  className={cn(
+                    "pointer-events-none absolute top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-[#be123c] shadow-md transition-[transform,box-shadow] duration-150 [transition-timing-function:var(--ease-out)] dark:border-slate-900",
+                    isDragging ? "scale-115 ring-4 ring-[#be123c]/25" : "scale-100",
+                  )}
+                  style={{ left: `${sliderProgress * 100}%` }}
+                />
+
+                <input
+                  id="sale-amount-range"
+                  type="range"
+                  min={MIN_AMOUNT}
+                  max={MAX_AMOUNT}
+                  step={5}
+                  value={saleAmount}
+                  onPointerDown={() => setIsDragging(true)}
+                  onPointerUp={() => setIsDragging(false)}
+                  onPointerCancel={() => setIsDragging(false)}
+                  onBlur={() => setIsDragging(false)}
+                  onChange={(e) => handleSliderChange(Number(e.target.value))}
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                />
+              </div>
 
               <div className="mt-4 flex flex-wrap gap-2">
                 {PRESETS.map((preset) => {
@@ -96,12 +198,13 @@ export function SavingsComparison() {
                     <button
                       key={preset.label}
                       type="button"
-                      onClick={() => setSaleAmount(preset.amount)}
+                      aria-pressed={isActive}
+                      onClick={() => animateTo(preset.amount)}
                       className={cn(
-                        "rounded-full px-3 py-1.5 text-xs font-bold transition-[background-color,color,transform] duration-150 [transition-timing-function:var(--ease-out)] active:scale-[0.97]",
+                        "rounded-full border px-3 py-1.5 text-xs font-bold transition-[background-color,color,border-color,transform,box-shadow] duration-200 [transition-timing-function:var(--ease-out)] active:scale-[0.97]",
                         isActive
-                          ? "bg-ink text-canvas"
-                          : "border border-subtle bg-surface-elevated text-ink-secondary hover:bg-surface-muted",
+                          ? "border-ink bg-ink text-canvas shadow-sm"
+                          : "border-subtle bg-surface-elevated text-ink-secondary hover:border-strong hover:bg-surface-muted",
                       )}
                     >
                       {preset.label} · S/ {preset.amount}
@@ -119,7 +222,7 @@ export function SavingsComparison() {
                     </div>
                   </div>
                   <div className="tabular display text-2xl font-bold text-ink">
-                    S/ {saleAmount.toFixed(2)}
+                    S/ {displayAmount.toFixed(2)}
                   </div>
                 </div>
 
