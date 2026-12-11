@@ -111,17 +111,17 @@ function FeaturedCard({
         "flex h-full flex-col justify-between rounded-2xl border bg-surface-elevated p-4 will-change-transform motion-reduce:transition-none motion-reduce:transform-none sm:p-5",
         disableMotion
           ? "transition-none"
-          : "transition-[transform,opacity,filter,background-color,border-color,box-shadow] duration-[320ms] [transition-timing-function:var(--ease-out)]",
+          : "transition-[transform,opacity,filter,background-color,border-color,box-shadow] duration-[360ms] [transition-timing-function:var(--ease-out)]",
         isCenter &&
-          "relative z-20 scale-100 border-[#be123c]/30 opacity-100 blur-0 shadow-xl ring-1 ring-[#be123c]/15 dark:border-white/15 dark:ring-white/10",
+          "relative z-20 scale-100 border-[#be123c]/35 opacity-100 blur-0 shadow-2xl ring-1 ring-[#be123c]/15 dark:border-white/20 dark:ring-white/10",
         isSide &&
-          "z-10 cursor-pointer scale-[0.93] border-subtle opacity-90 blur-0 shadow-[var(--shadow-card)] [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:hover:shadow-[var(--shadow-float)]",
+          "z-10 cursor-pointer scale-[0.86] border-subtle opacity-80 blur-0 shadow-[var(--shadow-card)] [@media(hover:hover)_and_(pointer:fine)]:hover:scale-[0.89] [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-95 [@media(hover:hover)_and_(pointer:fine)]:hover:shadow-[var(--shadow-float)]",
         isOutside &&
-          "pointer-events-none z-0 scale-[0.88] border-subtle opacity-0 blur-[2px]",
+          "pointer-events-none z-0 scale-[0.80] border-subtle opacity-0 blur-[2px]",
         position === "mobile" &&
           (isActiveMobile
             ? "scale-100 border-subtle opacity-100 shadow-[var(--shadow-float)]"
-            : "scale-[0.95] border-subtle opacity-75 shadow-[var(--shadow-card)]"),
+            : "scale-[0.90] border-subtle opacity-75 shadow-[var(--shadow-card)]"),
       )}
     >
       <div>
@@ -295,7 +295,7 @@ export function FeaturedCarousel() {
               "flex items-stretch will-change-transform motion-reduce:transition-none",
               isSnapping
                 ? "transition-none"
-                : "transition-transform duration-[320ms] [transition-timing-function:var(--ease-out)]",
+                : "transition-transform duration-[360ms] [transition-timing-function:var(--ease-out)]",
             )}
             style={{
               transform: `translate3d(-${(slot - 1) * (100 / 3)}%, 0, 0)`,
@@ -335,7 +335,7 @@ export function FeaturedCarousel() {
           onTouchEnd={handleTouchEnd}
         >
           <div
-            className="flex transition-transform duration-[320ms] [transition-timing-function:var(--ease-out)] motion-reduce:transition-none"
+            className="flex transition-transform duration-[360ms] [transition-timing-function:var(--ease-out)] motion-reduce:transition-none"
             style={{ transform: `translate3d(-${activeIndex * 100}%, 0, 0)` }}
           >
             {FEATURED_ITEMS.map((item, idx) => (
