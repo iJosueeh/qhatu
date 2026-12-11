@@ -89,24 +89,34 @@ function FeaturedCard({
   item,
   position,
   onFocusCard,
+  className = "",
 }: {
   item: FeaturedItem;
-  position: "left" | "center" | "right" | "mobile";
+  position: "left" | "center" | "right" | "hidden" | "mobile";
   onFocusCard?: () => void;
+  className?: string;
 }) {
   const isCenter = position === "center";
   const isSide = position === "left" || position === "right";
+  const isHidden = position === "hidden";
 
   return (
     <article
+      aria-hidden={isHidden || undefined}
+      inert={isHidden || undefined}
       onClick={isSide ? onFocusCard : undefined}
       className={cn(
-        "flex flex-col justify-between rounded-2xl border bg-surface-elevated p-4 transition-[transform,opacity,box-shadow,border-color] duration-300 [transition-timing-function:var(--ease-out)] motion-reduce:transition-none sm:p-5",
+        "flex flex-col justify-between rounded-2xl border bg-surface-elevated p-4 transition-[transform,opacity,filter,background-color,border-color,box-shadow] duration-[280ms] [transition-timing-function:var(--ease-out)] will-change-transform motion-reduce:transition-none motion-reduce:transform-none sm:p-5",
         isCenter &&
-          "relative z-10 scale-100 border-[#be123c]/30 shadow-xl ring-1 ring-[#be123c]/15 dark:border-white/15 dark:ring-white/10",
-        isSide &&
-          "cursor-pointer scale-[0.94] border-subtle opacity-90 shadow-[var(--shadow-card)] [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:hover:shadow-[var(--shadow-float)]",
+          "relative z-20 translate-x-0 scale-100 border-[#be123c]/30 opacity-100 blur-0 shadow-xl ring-1 ring-[#be123c]/15 dark:border-white/15 dark:ring-white/10",
+        position === "left" &&
+          "z-10 cursor-pointer -translate-x-[calc(100%+1rem)] scale-[0.93] border-subtle opacity-90 blur-0 shadow-[var(--shadow-card)] [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:hover:shadow-[var(--shadow-float)]",
+        position === "right" &&
+          "z-10 cursor-pointer translate-x-[calc(100%+1rem)] scale-[0.93] border-subtle opacity-90 blur-0 shadow-[var(--shadow-card)] [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:hover:shadow-[var(--shadow-float)]",
+        isHidden &&
+          "pointer-events-none z-0 translate-x-0 scale-[0.88] border-subtle opacity-0 blur-[2px]",
         position === "mobile" && "border-subtle shadow-[var(--shadow-float)]",
+        className,
       )}
     >
       <div>
@@ -236,19 +246,31 @@ export function FeaturedCarousel() {
           </Link>
         </div>
 
-        {/* Desktop: Podio 1 - 2 - 3 */}
+        {/* Desktop: Podio 1 - 2 - 3 animado con transiciones GPU interrumpibles */}
         <div className="mt-10 hidden items-center gap-4 lg:grid lg:grid-cols-3">
-          <FeaturedCard
-            item={FEATURED_ITEMS[prevIndex]}
-            position="left"
-            onFocusCard={goPrev}
-          />
-          <FeaturedCard item={FEATURED_ITEMS[activeIndex]} position="center" />
-          <FeaturedCard
-            item={FEATURED_ITEMS[nextIndex]}
-            position="right"
-            onFocusCard={goNext}
-          />
+          {FEATURED_ITEMS.map((item, idx) => {
+            const position: "left" | "center" | "right" | "hidden" =
+              idx === activeIndex
+                ? "center"
+                : idx === prevIndex
+                  ? "left"
+                  : idx === nextIndex
+                    ? "right"
+                    : "hidden";
+
+            const onFocusCard =
+              position === "left" ? goPrev : position === "right" ? goNext : undefined;
+
+            return (
+              <FeaturedCard
+                key={item.id}
+                item={item}
+                position={position}
+                onFocusCard={onFocusCard}
+                className="col-start-2 row-start-1"
+              />
+            );
+          })}
         </div>
 
         {/* Mobile / Tablet: 1 card centrada con peek lateral y swipe táctil */}
