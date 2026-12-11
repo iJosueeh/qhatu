@@ -6,7 +6,7 @@ import { Icon } from "@/components/ui/Icon";
 export const metadata: Metadata = {
   title: "Nosotros",
   description:
-    "Conoce por qué creamos Qhatu: el marketplace universitario Zero-Delivery para comprar y vender entre clases.",
+    "Conoce por qué creamos Qhatu: el mercado universitario para comprar y vender entre clases sin pagar envío.",
 };
 
 const PRINCIPLES = [
@@ -17,7 +17,7 @@ const PRINCIPLES = [
   },
   {
     num: "02",
-    title: "Zero-Delivery real dentro del campus",
+    title: "Entregas en persona dentro del campus",
     desc: "Sin couriers ni tarifas de envío. Los intercambios ocurren en puntos conocidos de tu sede entre una clase y otra.",
   },
   {

@@ -5,7 +5,7 @@ import { Footer } from "@/components/layout/Footer";
 export const metadata: Metadata = {
   title: "Términos y Condiciones",
   description:
-    "Términos y Condiciones de uso de Qhatu (versión 1.0): rol de intermediario tecnológico, 0% de comisión P2P, entregas en campus y limitación de responsabilidad.",
+    "Términos y Condiciones de uso de Qhatu (versión 1.0): rol de intermediario tecnológico, 0% de comisión entre estudiantes, entregas en campus y limitación de responsabilidad.",
 };
 
 const SECTIONS = [
@@ -14,8 +14,8 @@ const SECTIONS = [
     body: "Qhatu opera exclusivamente como una plataforma tecnológica de clasificados universitarios verificados y agendamiento de citas presenciales dentro del campus. Qhatu no es propietario, poseedor, depositario, fabricante ni vendedor directo de los bienes o servicios publicados por los estudiantes. Conforme al artículo 1529 del Código Civil peruano, la compraventa se perfecciona directamente entre comprador y vendedor en el punto de encuentro acordado.",
   },
   {
-    title: "2. Promesa de 0% de Comisión P2P",
-    body: "Publicar bienes personales usados o materiales académicos dentro del límite orgánico de cuenta, coordinar citas en puntos públicos del campus y realizar el pago presencial contra revisión mediante Yape, Plin o efectivo tiene 0% de comisión para el estudiante. Qhatu no cobra tarifas ocultas ni retiene dinero de las transacciones P2P.",
+    title: "2. Promesa de 0% de Comisión entre Estudiantes",
+    body: "Publicar bienes personales usados o materiales académicos dentro del límite orgánico de cuenta, coordinar citas en puntos públicos del campus y realizar el pago presencial contra revisión mediante Yape, Plin o efectivo tiene 0% de comisión para el estudiante. Qhatu no cobra tarifas ocultas ni retiene dinero de las ventas directas entre estudiantes.",
   },
   {
     title: "3. Pago Contra Revisión y Ausencia de Garantía sobre Bienes Usados",

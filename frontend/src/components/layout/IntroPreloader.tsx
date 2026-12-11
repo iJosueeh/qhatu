@@ -194,7 +194,7 @@ export function IntroPreloader() {
             />
           </div>
           <div className="mt-2 flex items-center justify-between text-[11px] font-bold tracking-wider text-ink uppercase">
-            <span className="text-[var(--accent-emerald)]">Zero-Delivery</span>
+            <span className="text-[var(--accent-emerald)]">Sin delivery</span>
             <span ref={percentRef} className="tabular">
               0%
             </span>

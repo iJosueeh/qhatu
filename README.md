@@ -2,8 +2,8 @@
 
 # Qhatu
 
-**Marketplace P2P hiperlocal universitario "Zero-Delivery"**  
-*Compra y vende entre clases dentro de tu campus, con citas en puntos públicos y pago contra revisión.*
+**Mercado universitario directo, sin delivery ni envíos**  
+*Compra y vende entre estudiantes dentro de tu campus, con citas en puntos públicos y pago contra revisión.*
 
 [![CI](https://github.com/iJosueeh/qhatu/actions/workflows/ci.yml/badge.svg)](https://github.com/iJosueeh/qhatu/actions/workflows/ci.yml)
 ![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white)
@@ -22,7 +22,7 @@
 
 El comercio informal universitario en WhatsApp y Facebook Marketplace sufre de fricción logística, perfiles sin validar y costos de envío inviables frente a tickets bajos (`S/ 5 – S/ 25`). **Qhatu** lo resuelve sobre 4 pilares:
 
-1. **Logística Hiperlocal "Zero-Delivery" (`Campus` + `Appointment`):** checkout basado en bloques horarios entre clases (`SellerAvailability`) y puntos públicos dentro del campus (`MeetingPoint`), con `S/ 0` de envío.
+1. **Entregas en persona dentro del campus (`Campus` + `Appointment`):** reservas en bloques horarios entre clases (`SellerAvailability`) y puntos públicos conocidos (`MeetingPoint`), con `S/ 0` de envío.
 2. **Círculo de Confianza Verificado:** acceso validado mediante correo institucional (`@utp.edu.pe` en el MVP) y perfil estudiantil verificado (`StudentProfile`).
 3. **Ecosistema Mixto:** productos físicos, guías/materiales de laboratorio, componentes de ingeniería y tutorías entre ciclos con `0%` de comisión por venta.
 4. **Asistente IA Contextualizado (Fase 2):** recomendador académico y de presupuesto por sede.
@@ -132,6 +132,6 @@ npm run dev
 | [11-OBSERVABILIDAD-ERRORES-Y-DEPENDENCIAS.md](docs/11-OBSERVABILIDAD-ERRORES-Y-DEPENDENCIAS.md) | *Reference & ADRs* | Observabilidad ≤ 120 MB RAM, catálogo RFC 9457 y matriz NuGet .NET 10. |
 | [12-TIEMPO-REAL-Y-FLUJO-DE-DATOS.md](docs/12-TIEMPO-REAL-Y-FLUJO-DE-DATOS.md) | *Reference* | Sincronización en tiempo real y flujo de eventos entre pestañas. |
 | [14-FRONTEND-DATA-FLOW-Y-CACHE.md](docs/14-FRONTEND-DATA-FLOW-Y-CACHE.md) | *Reference* | Caché de datos en Next.js App Router y revalidación. |
-| [15-ADR-MONETIZACION-Y-CUMPLIMIENTO.md](docs/15-ADR-MONETIZACION-Y-CUMPLIMIENTO.md) | *ADR* | Modelo de monetización con 0% comisión P2P y cumplimiento tributario. |
+| [15-ADR-MONETIZACION-Y-CUMPLIMIENTO.md](docs/15-ADR-MONETIZACION-Y-CUMPLIMIENTO.md) | *ADR* | Modelo de monetización con 0% comisión entre estudiantes y cumplimiento tributario. |
 | [16-ADR-SUSCRIPCION-QHATU-TIENDA.md](docs/16-ADR-SUSCRIPCION-QHATU-TIENDA.md) | *ADR* | Arquitectura de planes `Estudiante`, `Qhatu Tienda` y `Campus Pro`. |
 | [frontend/DESIGN.md](frontend/DESIGN.md) | *Reference* | Sistema de tokens semánticos Claro/Oscuro, contraste WCAG y componentes UI. |

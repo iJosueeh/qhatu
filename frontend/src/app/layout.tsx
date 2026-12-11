@@ -24,7 +24,7 @@ const spaceGrotesk = Space_Grotesk({
 
 export const metadata: Metadata = {
   title: {
-    default: "Qhatu — El marketplace hiperlocal de tu campus",
+    default: "Qhatu — El mercado de tu campus, sin delivery",
     template: "%s | Qhatu",
   },
   description:
