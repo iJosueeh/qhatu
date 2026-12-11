@@ -41,7 +41,7 @@ export function Footer() {
       <div className="mx-auto grid max-w-7xl gap-10 px-4 md:grid-cols-2 md:px-6 lg:grid-cols-5">
         <div className="lg:col-span-2">
           <Logo inverted />
-          <p className="mt-4 text-sm text-rose-100">El marketplace hiperlocal de tu campus.</p>
+          <p className="mt-4 text-sm text-rose-100">Compra y vende entre estudiantes dentro de tu campus, sin envío.</p>
           <div className="mt-5 inline-flex max-w-sm items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-bold text-white backdrop-blur-sm">
             <Icon name="shield" className="h-4 w-4 shrink-0 text-[#6ee7b7]" />
             Entregas seguras dentro de tu universidad

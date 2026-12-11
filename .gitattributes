@@ -1,0 +1,4 @@
+# Evitar que archivos generados o lockfiles distorsionen la barra de lenguajes de GitHub
+frontend/package-lock.json linguist-generated=true
+frontend/tsconfig.tsbuildinfo linguist-generated=true
+docs/sql/** linguist-generated=true

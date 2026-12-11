@@ -196,7 +196,7 @@ export default function SellerPlanPage() {
               <thead>
                 <tr className="border-b border-subtle bg-surface-muted/80">
                   <th className="px-4 py-3 font-bold text-ink">Capacidad</th>
-                  <th className="px-4 py-3 font-bold text-ink">Estudiante P2P (S/ 0)</th>
+                  <th className="px-4 py-3 font-bold text-ink">Estudiante (S/ 0)</th>
                   <th className="px-4 py-3 font-bold text-[var(--accent-crimson)]">Qhatu Tienda (S/ 19.90/mes)</th>
                   <th className="px-4 py-3 font-bold text-ink">Campus Pro / B2B (S/ 79/mes)</th>
                 </tr>

@@ -5,7 +5,7 @@ import { Footer } from "@/components/layout/Footer";
 export const metadata: Metadata = {
   title: "Reglas de uso en campus",
   description:
-    "Reglas de convivencia, puntualidad y seguridad para entregas presenciales Zero-Delivery en los puntos de encuentro de tu universidad.",
+    "Reglas de convivencia, puntualidad y seguridad para entregas en persona dentro de tu universidad.",
 };
 
 const RULES = [
