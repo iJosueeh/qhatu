@@ -89,34 +89,39 @@ function FeaturedCard({
   item,
   position,
   onFocusCard,
-  className = "",
+  isActiveMobile = false,
+  disableMotion = false,
 }: {
   item: FeaturedItem;
-  position: "left" | "center" | "right" | "hidden" | "mobile";
+  position: "left" | "center" | "right" | "outside" | "mobile";
   onFocusCard?: () => void;
-  className?: string;
+  isActiveMobile?: boolean;
+  disableMotion?: boolean;
 }) {
   const isCenter = position === "center";
   const isSide = position === "left" || position === "right";
-  const isHidden = position === "hidden";
+  const isOutside = position === "outside";
 
   return (
     <article
-      aria-hidden={isHidden || undefined}
-      inert={isHidden || undefined}
+      aria-hidden={isOutside || undefined}
+      inert={isOutside || undefined}
       onClick={isSide ? onFocusCard : undefined}
       className={cn(
-        "flex flex-col justify-between rounded-2xl border bg-surface-elevated p-4 transition-[transform,opacity,filter,background-color,border-color,box-shadow] duration-[280ms] [transition-timing-function:var(--ease-out)] will-change-transform motion-reduce:transition-none motion-reduce:transform-none sm:p-5",
+        "flex h-full flex-col justify-between rounded-2xl border bg-surface-elevated p-4 will-change-transform motion-reduce:transition-none motion-reduce:transform-none sm:p-5",
+        disableMotion
+          ? "transition-none"
+          : "transition-[transform,opacity,filter,background-color,border-color,box-shadow] duration-[320ms] [transition-timing-function:var(--ease-out)]",
         isCenter &&
-          "relative z-20 translate-x-0 scale-100 border-[#be123c]/30 opacity-100 blur-0 shadow-xl ring-1 ring-[#be123c]/15 dark:border-white/15 dark:ring-white/10",
-        position === "left" &&
-          "z-10 cursor-pointer -translate-x-[calc(100%+1rem)] scale-[0.93] border-subtle opacity-90 blur-0 shadow-[var(--shadow-card)] [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:hover:shadow-[var(--shadow-float)]",
-        position === "right" &&
-          "z-10 cursor-pointer translate-x-[calc(100%+1rem)] scale-[0.93] border-subtle opacity-90 blur-0 shadow-[var(--shadow-card)] [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:hover:shadow-[var(--shadow-float)]",
-        isHidden &&
-          "pointer-events-none z-0 translate-x-0 scale-[0.88] border-subtle opacity-0 blur-[2px]",
-        position === "mobile" && "border-subtle shadow-[var(--shadow-float)]",
-        className,
+          "relative z-20 scale-100 border-[#be123c]/30 opacity-100 blur-0 shadow-xl ring-1 ring-[#be123c]/15 dark:border-white/15 dark:ring-white/10",
+        isSide &&
+          "z-10 cursor-pointer scale-[0.93] border-subtle opacity-90 blur-0 shadow-[var(--shadow-card)] [@media(hover:hover)_and_(pointer:fine)]:hover:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:hover:shadow-[var(--shadow-float)]",
+        isOutside &&
+          "pointer-events-none z-0 scale-[0.88] border-subtle opacity-0 blur-[2px]",
+        position === "mobile" &&
+          (isActiveMobile
+            ? "scale-100 border-subtle opacity-100 shadow-[var(--shadow-float)]"
+            : "scale-[0.95] border-subtle opacity-75 shadow-[var(--shadow-card)]"),
       )}
     >
       <div>
@@ -177,20 +182,52 @@ function FeaturedCard({
   );
 }
 
-export function FeaturedCarousel() {
-  const [activeIndex, setActiveIndex] = useState(1);
-  const [touchStartX, setTouchStartX] = useState<number | null>(null);
-  const total = FEATURED_ITEMS.length;
+const DESKTOP_TRACK = [
+  FEATURED_ITEMS[FEATURED_ITEMS.length - 2],
+  FEATURED_ITEMS[FEATURED_ITEMS.length - 1],
+  ...FEATURED_ITEMS,
+  FEATURED_ITEMS[0],
+  FEATURED_ITEMS[1],
+] as const;
 
-  const prevIndex = (activeIndex - 1 + total) % total;
-  const nextIndex = (activeIndex + 1) % total;
+export function FeaturedCarousel() {
+  const total = FEATURED_ITEMS.length;
+  // Índice dentro de DESKTOP_TRACK: los ítems reales viven en [2 .. total + 1]
+  const [slot, setSlot] = useState(3);
+  const [isSnapping, setIsSnapping] = useState(false);
+  const [touchStartX, setTouchStartX] = useState<number | null>(null);
+
+  const activeIndex = (((slot - 2) % total) + total) % total;
 
   function goPrev() {
-    setActiveIndex((prev) => (prev - 1 + total) % total);
+    setIsSnapping(false);
+    setSlot((prev) => (prev <= 1 ? total + 1 : prev - 1));
   }
 
   function goNext() {
-    setActiveIndex((prev) => (prev + 1) % total);
+    setIsSnapping(false);
+    setSlot((prev) => (prev >= total + 2 ? 2 : prev + 1));
+  }
+
+  function goToIndex(idx: number) {
+    setIsSnapping(false);
+    setSlot(idx + 2);
+  }
+
+  function handleTrackTransitionEnd() {
+    if (slot >= total + 2) {
+      setIsSnapping(true);
+      setSlot(2);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => setIsSnapping(false));
+      });
+    } else if (slot <= 1) {
+      setIsSnapping(true);
+      setSlot(total + 1);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => setIsSnapping(false));
+      });
+    }
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLElement>) {
@@ -246,31 +283,49 @@ export function FeaturedCarousel() {
           </Link>
         </div>
 
-        {/* Desktop: Podio 1 - 2 - 3 animado con transiciones GPU interrumpibles */}
-        <div className="mt-10 hidden items-center gap-4 lg:grid lg:grid-cols-3">
-          {FEATURED_ITEMS.map((item, idx) => {
-            const position: "left" | "center" | "right" | "hidden" =
-              idx === activeIndex
-                ? "center"
-                : idx === prevIndex
-                  ? "left"
-                  : idx === nextIndex
-                    ? "right"
-                    : "hidden";
+        {/* Desktop: Pista horizontal continua con desplazamiento lateral unificado */}
+        <div className="mt-6 -mx-2 hidden overflow-hidden py-4 lg:block">
+          <div
+            onTransitionEnd={(e) => {
+              if (e.target === e.currentTarget && e.propertyName === "transform") {
+                handleTrackTransitionEnd();
+              }
+            }}
+            className={cn(
+              "flex items-stretch will-change-transform motion-reduce:transition-none",
+              isSnapping
+                ? "transition-none"
+                : "transition-transform duration-[320ms] [transition-timing-function:var(--ease-out)]",
+            )}
+            style={{
+              transform: `translate3d(-${(slot - 1) * (100 / 3)}%, 0, 0)`,
+            }}
+          >
+            {DESKTOP_TRACK.map((item, idx) => {
+              const position: "left" | "center" | "right" | "outside" =
+                idx === slot
+                  ? "center"
+                  : idx === slot - 1
+                    ? "left"
+                    : idx === slot + 1
+                      ? "right"
+                      : "outside";
 
-            const onFocusCard =
-              position === "left" ? goPrev : position === "right" ? goNext : undefined;
+              const onFocusCard =
+                position === "left" ? goPrev : position === "right" ? goNext : undefined;
 
-            return (
-              <FeaturedCard
-                key={item.id}
-                item={item}
-                position={position}
-                onFocusCard={onFocusCard}
-                className="col-start-2 row-start-1"
-              />
-            );
-          })}
+              return (
+                <div key={`${item.id}-${idx}`} className="w-1/3 shrink-0 px-2">
+                  <FeaturedCard
+                    item={item}
+                    position={position}
+                    onFocusCard={onFocusCard}
+                    disableMotion={isSnapping}
+                  />
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         {/* Mobile / Tablet: 1 card centrada con peek lateral y swipe táctil */}
@@ -280,12 +335,16 @@ export function FeaturedCarousel() {
           onTouchEnd={handleTouchEnd}
         >
           <div
-            className="flex transition-transform duration-300 [transition-timing-function:cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none"
-            style={{ transform: `translateX(-${activeIndex * 100}%)` }}
+            className="flex transition-transform duration-[320ms] [transition-timing-function:var(--ease-out)] motion-reduce:transition-none"
+            style={{ transform: `translate3d(-${activeIndex * 100}%, 0, 0)` }}
           >
-            {FEATURED_ITEMS.map((item) => (
+            {FEATURED_ITEMS.map((item, idx) => (
               <div key={item.id} className="w-full shrink-0 px-2">
-                <FeaturedCard item={item} position="mobile" />
+                <FeaturedCard
+                  item={item}
+                  position="mobile"
+                  isActiveMobile={idx === activeIndex}
+                />
               </div>
             ))}
           </div>
@@ -312,7 +371,7 @@ export function FeaturedCarousel() {
                   role="tab"
                   aria-selected={isSelected}
                   aria-label={`Ver ${item.title}`}
-                  onClick={() => setActiveIndex(idx)}
+                  onClick={() => goToIndex(idx)}
                   className={cn(
                     "h-2.5 rounded-full transition-[width,background-color] duration-200 [transition-timing-function:var(--ease-out)] motion-reduce:transition-none",
                     isSelected ? "w-7 bg-[#be123c]" : "w-2.5 bg-strong hover:bg-ink-muted",
